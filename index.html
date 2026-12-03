@@ -192,6 +192,20 @@
   .tile.needs-sound .hear { display: block; }
   .tile.speaking { border-color: var(--ok); box-shadow: 0 0 0 2px rgba(46,204,113,.5); }
   #talkMsg .msg { margin: 0 10px 10px; }
+  .tile { cursor: zoom-in; }
+  .tile .tile-fs { position: absolute; top: 6px; right: 6px; z-index: 2; opacity: 0; transition: opacity .15s; background: rgba(0,0,0,.65); border: 0; color: #fff; border-radius: 6px; padding: 3px 7px; cursor: pointer; font-size: 13px; }
+  .tile:hover .tile-fs, .tile:focus-within .tile-fs { opacity: 1; }
+  @media (hover: none) { .tile .tile-fs { opacity: 1; } }
+  /* One person fills the screen (like a pinned speaker) */
+  .tile:fullscreen { border: 0; border-radius: 0; aspect-ratio: auto; width: 100vw; height: 100vh; background: #000; cursor: zoom-out; box-shadow: none; }
+  .tile:fullscreen video { object-fit: contain; }
+  .tile:fullscreen .name { font-size: 16px; left: 20px; bottom: 20px; padding: 5px 12px; }
+  .tile:fullscreen .avatar span { width: 160px; height: 160px; font-size: 68px; }
+  .tile:fullscreen .tile-fs { opacity: 1; top: 18px; right: 18px; font-size: 15px; padding: 6px 12px; }
+  .tile:fullscreen.speaking { box-shadow: inset 0 0 0 4px rgba(46,204,113,.8); }
+  .tile:-webkit-full-screen { border: 0; border-radius: 0; width: 100vw; height: 100vh; background: #000; }
+  .tile:-webkit-full-screen video { object-fit: contain; }
+  .player.no-tiles .fs-tiles { display: none !important; }
   .chat-head { padding: 12px 14px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 8px; }
   .chat-head b { flex: 1; }
   .chat-name { display: flex; gap: 6px; align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--border); font-size: 13px; color: var(--muted); }
@@ -331,6 +345,7 @@
         <li>Viewers can watch on any modern browser, including phones. Sharing needs a desktop browser.</li>
         <li>Video goes directly between browsers (WebRTC). The host uploads one copy of the stream per viewer, so a good upload connection helps when several people are watching.</li>
         <li>Viewers start muted because browsers block autoplay with sound. Click <b>“Click to enable sound”</b>.</li>
+        <li><b>See one person full screen:</b> double-click anyone's camera (or hover it and click ⛶), like pinning someone in a video call. Press Esc to go back.</li>
         <li><b>While watching:</b> fullscreen shows chat messages, reactions and friends' cameras on top of the video. Try theater mode, Picture-in-Picture, Fit/Fill, screenshots and reactions. Press <kbd>?</kbd> for keyboard shortcuts.</li>
         <li><b>Hosting:</b> pick the stream quality (up to 1440p at 60 fps), hide your screen for a moment (e.g. to type a password), and watch your upload speed. Every viewer gets their own copy, so use 720p or 1080p at 30 fps if several people join on a slow connection.</li>
         <li><b>Mic &amp; camera:</b> anyone in the room can turn on their mic or camera to talk. Use <b>headphones</b> so the movie and voices don't echo back through your microphone.</li>
@@ -444,6 +459,7 @@
             <div class="reactions" id="viewerReactions"></div>
             <div class="spacer"></div>
             <button class="btn icon" id="chatBtn" title="Chat (C)">💬</button>
+            <button class="btn icon" id="fsTilesBtn" title="Hide friends' cameras in fullscreen (V)">👥</button>
             <button class="btn icon" id="statsBtn" title="Connection stats (I)">📊</button>
             <button class="btn icon" id="shotBtn" title="Save a screenshot (S)">📸</button>
             <button class="btn icon" id="fitBtn" title="Fit / Fill / Stretch (Z)">⤢</button>
@@ -504,6 +520,8 @@
     <tr><td><kbd>P</kbd></td><td>Picture-in-Picture</td></tr>
     <tr><td><kbd>Z</kbd></td><td>Fit / Fill / Stretch video</td></tr>
     <tr><td><kbd>C</kbd></td><td>Chat (works in fullscreen too)</td></tr>
+    <tr><td><kbd>V</kbd></td><td>Show / hide friends' cameras in fullscreen</td></tr>
+    <tr><td>Double-click</td><td>a friend's camera to show only them, full screen</td></tr>
     <tr><td><kbd>S</kbd></td><td>Save a screenshot</td></tr>
     <tr><td><kbd>I</kbd></td><td>Connection stats</td></tr>
     <tr><td><kbd>1</kbd>–<kbd>6</kbd></td><td>Send a reaction</td></tr>
@@ -950,7 +968,14 @@
       const hear = document.createElement('div');
       hear.className = 'hear';
       hear.textContent = '🔇 Click to hear';
-      el.append(video, avatar, name, hear);
+      const fsb = document.createElement('button');
+      fsb.type = 'button';
+      fsb.className = 'tile-fs';
+      fsb.textContent = '⛶';
+      fsb.title = 'Show only this person, full screen (or double-click)';
+      fsb.addEventListener('click', (e) => { e.stopPropagation(); toggleTileFullscreen(el, video); });
+      el.addEventListener('dblclick', (e) => { e.stopPropagation(); toggleTileFullscreen(el, video); });
+      el.append(video, avatar, name, hear, fsb);
       if (id === 'self') $('tiles').prepend(el); else $('tiles').appendChild(el);
       t = { el, video, avatar, name, call: null, meter: null };
       this.tiles.set(id, t);
@@ -2150,7 +2175,10 @@
   // In fullscreen, float friends' camera tiles over the video
   document.addEventListener('fullscreenchange', () => {
     const tiles = $('tiles');
-    const fs = document.fullscreenElement === player;
+    const fsEl = document.fullscreenElement;
+    const fs = fsEl === player;
+    for (const t of tiles.querySelectorAll('.tile-fs')) t.textContent = t.parentElement === fsEl ? '✕ Exit' : '⛶';
+    if (fsEl && fs === false) return; // a single person is full screen: leave the layout alone
     if (fs && tiles.parentElement !== player.querySelector('.stage')) {
       player.querySelector('.stage').appendChild(tiles);
       tiles.classList.add('fs-tiles');
@@ -2163,6 +2191,31 @@
     for (const v of tiles.querySelectorAll('video')) v.play().catch(() => {});
     $('fsBtn').classList.toggle('active', fs);
   });
+
+  // Show one person's camera full screen (Google Meet style)
+  function toggleTileFullscreen(el, vid) {
+    const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+    if (fsEl === el) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+    const req = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (req) {
+      const r = req.call(el);
+      if (r && r.catch) r.catch(() => vid.webkitEnterFullscreen && vid.webkitEnterFullscreen());
+    } else if (vid.webkitEnterFullscreen) vid.webkitEnterFullscreen(); // iPhone
+  }
+
+  // Show / hide friends' cameras on top of the fullscreen screen share
+  function setFsTiles(on) {
+    player.classList.toggle('no-tiles', !on);
+    $('fsTilesBtn').classList.toggle('active', on);
+    $('fsTilesBtn').title = on ? "Hide friends' cameras in fullscreen (V)" : "Show friends' cameras in fullscreen (V)";
+    localStorage.setItem('swf-fs-tiles', on ? '' : 'off');
+  }
+  $('fsTilesBtn').addEventListener('click', () => {
+    const on = player.classList.contains('no-tiles');
+    setFsTiles(on);
+    toast(on ? "Friends' cameras shown in fullscreen" : 'Only the shared screen in fullscreen');
+  });
+  setFsTiles(localStorage.getItem('swf-fs-tiles') !== 'off');
 
   $('keysBtn').addEventListener('click', () => $('keysDialog').showModal());
 
@@ -2180,6 +2233,7 @@
     else if (lower === 's') screenshot();
     else if (lower === 'i') toggleStats();
     else if (lower === 'c') { e.preventDefault(); openChat(); }
+    else if (lower === 'v') $('fsTilesBtn').click();
     else if (k === '?') $('keysDialog').showModal();
     else if (k === 'ArrowUp' || k === 'ArrowDown') {
       e.preventDefault();
