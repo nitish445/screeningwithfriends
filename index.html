@@ -1,0 +1,1323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d0f14">
+<title>Screening with Friends · Share your screen with sound</title>
+<meta name="description" content="Share your screen, a window or a tab with sound. Peer-to-peer, no sign-up, no install.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='4' y='10' width='56' height='36' rx='6' fill='%237c5cff'/%3E%3Crect x='24' y='50' width='16' height='4' rx='2' fill='%237c5cff'/%3E%3Cpath d='M28 20l12 8-12 8z' fill='white'/%3E%3C/svg%3E">
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+  :root {
+    --bg: #0d0f14;
+    --panel: #161922;
+    --panel-2: #1e2230;
+    --border: #2a2f3f;
+    --text: #e8eaf0;
+    --muted: #9aa1b5;
+    --accent: #7c5cff;
+    --accent-2: #5b8cff;
+    --ok: #2ecc71;
+    --warn: #f5b041;
+    --err: #ff5d5d;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: radial-gradient(1200px 600px at 10% -10%, #1b1640 0%, transparent 60%), var(--bg);
+    color: var(--text);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, Inter, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input { font: inherit; color: inherit; }
+  a { color: var(--accent-2); }
+  .hidden { display: none !important; }
+
+  /* Header */
+  header {
+    display: flex; align-items: center; gap: 12px;
+    padding: 12px 18px; border-bottom: 1px solid var(--border);
+    background: rgba(13,15,20,.8); backdrop-filter: blur(8px);
+    position: sticky; top: 0; z-index: 10;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; cursor: pointer; user-select: none; }
+  .brand .logo {
+    width: 30px; height: 30px; border-radius: 8px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    display: grid; place-items: center; font-size: 14px;
+  }
+  .spacer { flex: 1; }
+  .status { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
+  .dot.ok { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+  .dot.warn { background: var(--warn); animation: pulse 1.2s infinite; }
+  .dot.err { background: var(--err); }
+  @keyframes pulse { 50% { opacity: .35; } }
+
+  main { max-width: 1400px; margin: 0 auto; padding: 18px; }
+
+  /* Buttons */
+  .btn {
+    border: 1px solid var(--border); background: var(--panel-2);
+    padding: 10px 16px; border-radius: 10px; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    transition: background .15s, transform .05s, border-color .15s; white-space: nowrap;
+  }
+  .btn:hover { background: #262b3c; border-color: #3a4157; }
+  .btn:active { transform: translateY(1px); }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .btn.primary { background: linear-gradient(135deg, var(--accent), var(--accent-2)); border-color: transparent; font-weight: 600; }
+  .btn.primary:hover { filter: brightness(1.1); }
+  .btn.danger { background: #3a1d24; border-color: #5a2a33; color: #ffb3b3; }
+  .btn.danger:hover { background: #4a222b; }
+  .btn.small { padding: 6px 10px; font-size: 13px; border-radius: 8px; }
+  .btn.icon { padding: 8px 10px; min-width: 40px; }
+
+  input[type=text] {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+    padding: 10px 12px; outline: none; width: 100%;
+  }
+  input[type=text]:focus { border-color: var(--accent); }
+
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; }
+
+  /* Landing */
+  #landing { max-width: 720px; margin: 6vh auto 0; text-align: center; }
+  #landing h1 { font-size: clamp(28px, 5vw, 44px); line-height: 1.15; margin: 0 0 10px; letter-spacing: -.02em; }
+  #landing p.lead { color: var(--muted); margin: 0 0 32px; font-size: 17px; }
+  .big-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .big-btn {
+    border: 1px solid var(--border); background: var(--panel); border-radius: 18px;
+    padding: 30px 20px; cursor: pointer; text-align: center;
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+    transition: transform .12s, border-color .15s, background .15s;
+  }
+  .big-btn:hover { transform: translateY(-2px); border-color: var(--accent); background: var(--panel-2); }
+  .big-btn .emoji { font-size: 40px; }
+  .big-btn .t { font-size: 20px; font-weight: 700; }
+  .big-btn .s { color: var(--muted); font-size: 13px; }
+  .big-btn.primary { background: linear-gradient(135deg, rgba(124,92,255,.25), rgba(91,140,255,.15)); border-color: rgba(124,92,255,.6); }
+  #joinBox { margin-top: 16px; display: flex; gap: 10px; }
+  #joinBox input { text-transform: uppercase; letter-spacing: .2em; font-weight: 600; text-align: center; font-size: 18px; }
+  .msg { margin-top: 14px; padding: 10px 14px; border-radius: 10px; font-size: 14px; text-align: left; }
+  .msg.err { background: rgba(255,93,93,.1); border: 1px solid rgba(255,93,93,.35); color: #ffc2c2; }
+  .msg.warn { background: rgba(245,176,65,.1); border: 1px solid rgba(245,176,65,.35); color: #ffe0a8; }
+  .msg.info { background: rgba(91,140,255,.1); border: 1px solid rgba(91,140,255,.35); color: #cddcff; }
+
+  details.help { margin-top: 36px; text-align: left; }
+  details.help summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+  details.help ul { color: var(--muted); padding-left: 20px; }
+  details.help li { margin: 6px 0; }
+  details.help b { color: var(--text); }
+
+  /* Room layouts */
+  .room { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; align-items: start; }
+  .col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+
+  /* Host */
+  .share-link { display: flex; gap: 8px; }
+  .share-link input { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+  .room-code { font-size: 34px; font-weight: 800; letter-spacing: .25em; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
+  .host-top { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; justify-content: space-between; }
+  .host-controls { display: flex; flex-wrap: wrap; gap: 10px; }
+  .pill { display: inline-flex; align-items: center; gap: 8px; background: var(--panel-2); border: 1px solid var(--border); padding: 6px 12px; border-radius: 999px; font-size: 14px; }
+  .preview-wrap { position: relative; background: #000; border-radius: 12px; overflow: hidden; aspect-ratio: 16/9; max-width: 520px; border: 1px solid var(--border); }
+  .preview-wrap video { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .preview-wrap .tag { position: absolute; top: 8px; left: 8px; background: rgba(0,0,0,.65); padding: 2px 8px; border-radius: 6px; font-size: 12px; }
+  .preview-empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 14px; text-align: center; padding: 12px; }
+  .viewer-list { display: flex; flex-wrap: wrap; gap: 6px; }
+  .viewer-list .pill { font-size: 12px; padding: 3px 10px; }
+
+  /* Player */
+  .player {
+    position: relative; background: #000; border-radius: var(--radius); overflow: hidden;
+    border: 1px solid var(--border); display: flex; flex-direction: column;
+  }
+  .player .stage { position: relative; aspect-ratio: 16/9; background: #000; }
+  .player video { width: 100%; height: 100%; object-fit: contain; display: block; background: #000; }
+  .overlay {
+    position: absolute; inset: 0; display: grid; place-items: center;
+    background: rgba(0,0,0,.55); text-align: center; padding: 20px;
+  }
+  .overlay .box { max-width: 420px; }
+  .overlay .big { font-size: 18px; font-weight: 600; margin-bottom: 6px; }
+  .overlay .sub { color: var(--muted); font-size: 14px; }
+  .spinner { width: 38px; height: 38px; border: 3px solid rgba(255,255,255,.15); border-top-color: var(--accent); border-radius: 50%; animation: spin .9s linear infinite; margin: 0 auto 14px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #soundOverlay { background: transparent; place-items: start center; padding-top: 16px; pointer-events: none; }
+  #soundOverlay button { pointer-events: auto; box-shadow: 0 6px 24px rgba(0,0,0,.5); font-size: 16px; padding: 12px 20px; }
+  .controls {
+    display: flex; align-items: center; gap: 8px; padding: 10px 12px;
+    background: linear-gradient(to top, rgba(0,0,0,.85), rgba(0,0,0,.6)); flex-wrap: wrap;
+  }
+  .controls .btn { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.12); }
+  .controls .btn:hover { background: rgba(255,255,255,.16); }
+  input[type=range] { accent-color: var(--accent); width: 110px; }
+  .controls .info { color: var(--muted); font-size: 12px; margin-left: 4px; }
+
+  /* Fullscreen player */
+  .player:fullscreen { border-radius: 0; border: 0; width: 100vw; height: 100vh; }
+  .player:fullscreen .stage { aspect-ratio: auto; height: 100%; }
+  .player:fullscreen .controls { position: absolute; left: 0; right: 0; bottom: 0; transition: opacity .3s; }
+  .player:fullscreen.idle .controls { opacity: 0; }
+  .player:fullscreen.idle { cursor: none; }
+  .player:-webkit-full-screen { border-radius: 0; border: 0; width: 100vw; height: 100vh; }
+  .player:-webkit-full-screen .stage { aspect-ratio: auto; height: 100%; }
+  .player:-webkit-full-screen .controls { position: absolute; left: 0; right: 0; bottom: 0; }
+
+  /* Chat */
+  .chat { display: flex; flex-direction: column; height: min(70vh, 640px); padding: 0; overflow: hidden; }
+  .chat-head { padding: 12px 14px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 8px; }
+  .chat-head b { flex: 1; }
+  .chat-name { display: flex; gap: 6px; align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--border); font-size: 13px; color: var(--muted); }
+  .chat-name input { padding: 6px 10px; font-size: 13px; }
+  .chat-log { flex: 1; overflow-y: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+  .chat-msg { font-size: 14px; word-wrap: break-word; overflow-wrap: anywhere; }
+  .chat-msg .who { font-weight: 600; margin-right: 6px; }
+  .chat-msg .who.host::after { content: "HOST"; font-size: 10px; background: var(--accent); color: #fff; border-radius: 4px; padding: 1px 4px; margin-left: 6px; vertical-align: 1px; }
+  .chat-msg .time { color: var(--muted); font-size: 11px; margin-left: 6px; }
+  .chat-msg.me .who { color: var(--accent-2); }
+  .chat-msg.sys { color: var(--muted); font-size: 12px; font-style: italic; text-align: center; }
+  .chat-form { display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--border); }
+  .chat-empty { color: var(--muted); font-size: 13px; text-align: center; margin: auto; }
+
+  .toast {
+    position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(20px);
+    background: var(--panel-2); border: 1px solid var(--border); padding: 10px 16px; border-radius: 10px;
+    opacity: 0; transition: .2s; pointer-events: none; z-index: 100; box-shadow: 0 10px 30px rgba(0,0,0,.4);
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  footer { text-align: center; color: var(--muted); font-size: 12px; padding: 30px 18px; }
+
+  @media (max-width: 900px) {
+    .room { grid-template-columns: 1fr; }
+    .chat { height: 420px; }
+  }
+  @media (max-width: 560px) {
+    main { padding: 12px; }
+    .big-actions { grid-template-columns: 1fr; }
+    .big-btn { padding: 22px 16px; }
+    .room-code { font-size: 26px; }
+    input[type=range] { width: 80px; }
+    header { padding: 10px 12px; }
+    .status-text { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand" id="homeLink" title="Home">
+    <div class="logo">▶</div><span>Screening with Friends</span>
+  </div>
+  <div class="spacer"></div>
+  <div class="status hidden" id="status"><span class="dot" id="statusDot"></span><span class="status-text" id="statusText"></span></div>
+</header>
+
+<main>
+  <!-- ============ LANDING ============ -->
+  <section id="landing">
+    <h1>Watch together.<br>Share your screen with sound.</h1>
+    <p class="lead">Peer-to-peer, no sign-up, no install. Share a screen, window or tab and send friends a link.</p>
+
+    <div class="big-actions">
+      <button class="big-btn primary" id="shareBtn">
+        <span class="emoji">🖥️</span>
+        <span class="t">Share my screen</span>
+        <span class="s">Start a room and get a link</span>
+      </button>
+      <button class="big-btn" id="joinToggle">
+        <span class="emoji">🔗</span>
+        <span class="t">Join with code</span>
+        <span class="s">Watch a friend's screen</span>
+      </button>
+    </div>
+
+    <form id="joinBox" class="hidden" autocomplete="off">
+      <input type="text" id="joinCode" placeholder="ROOM CODE" maxlength="12" aria-label="Room code">
+      <button class="btn primary" type="submit">Join</button>
+    </form>
+
+    <div id="landingMsg"></div>
+
+    <details class="help" id="help">
+      <summary>Help &amp; tips</summary>
+      <ul>
+        <li><b>Audio sharing works best in Chrome or Edge on desktop.</b> When the picker opens, tick <b>“Share audio”</b> (or “Share tab audio” / “Share system audio”). Safari and Firefox have limited system-audio support.</li>
+        <li><b>DRM-protected sites</b> such as Netflix, Prime Video and Hotstar show a <b>black screen</b> when captured. That's enforced by the browser and can't be bypassed.</li>
+        <li>This page <b>must be served over HTTPS</b> (GitHub Pages, Vercel and Netlify all are). Screen capture is blocked on plain HTTP.</li>
+        <li>Sharing a <b>browser tab</b> gives the most reliable audio. Sharing a whole screen with audio works on Windows and ChromeOS; on macOS, only tab audio is supported.</li>
+        <li>Viewers can watch on any modern browser, including phones. Sharing needs a desktop browser.</li>
+        <li>Video goes directly between browsers (WebRTC). The host uploads one copy of the stream per viewer, so a good upload connection helps when several people are watching.</li>
+        <li>Viewers start muted because browsers block autoplay with sound. Click <b>“Click to enable sound”</b>.</li>
+      </ul>
+    </details>
+  </section>
+
+  <!-- ============ HOST ============ -->
+  <section id="host" class="hidden">
+    <div class="room">
+      <div class="col">
+        <div class="card">
+          <div class="host-top">
+            <div>
+              <div class="label">Room code</div>
+              <div class="room-code" id="roomCode">------</div>
+            </div>
+            <div class="pill" title="People watching">👀 <b id="viewerCount">0</b>&nbsp;<span id="viewerWord">viewers</span></div>
+          </div>
+          <div style="margin-top:14px">
+            <div class="label" style="margin-bottom:6px">Share this link</div>
+            <div class="share-link">
+              <input type="text" id="shareLink" readonly>
+              <button class="btn primary" id="copyBtn">Copy link</button>
+            </div>
+          </div>
+          <div class="viewer-list" id="viewerList" style="margin-top:12px"></div>
+        </div>
+
+        <div id="hostMsg"></div>
+
+        <div class="card">
+          <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start">
+            <div class="preview-wrap" style="flex:1 1 280px">
+              <video id="preview" autoplay muted playsinline></video>
+              <span class="tag" id="previewTag">Preview</span>
+              <div class="preview-empty hidden" id="previewEmpty">Not sharing right now.</div>
+            </div>
+            <div class="col" style="flex:1 1 200px">
+              <div class="host-controls" id="liveControls">
+                <button class="btn" id="switchBtn">🔄 Switch source</button>
+                <button class="btn danger" id="stopBtn">⏹ Stop sharing</button>
+              </div>
+              <div class="host-controls hidden" id="pausedControls">
+                <button class="btn primary" id="resumeBtn">▶ Share again</button>
+                <button class="btn danger" id="endBtn">✖ End room</button>
+              </div>
+              <div style="color:var(--muted);font-size:13px" id="trackInfo"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="col" id="hostChatSlot"></div>
+    </div>
+  </section>
+
+  <!-- ============ VIEWER ============ -->
+  <section id="viewer" class="hidden">
+    <div class="room">
+      <div class="col">
+        <div class="player" id="player">
+          <div class="stage">
+            <video id="remote" autoplay playsinline muted></video>
+            <div class="overlay" id="waitOverlay">
+              <div class="box">
+                <div class="spinner" id="waitSpinner"></div>
+                <div class="big" id="waitTitle">Connecting…</div>
+                <div class="sub" id="waitSub">Looking for the room.</div>
+                <div style="margin-top:14px" class="hidden" id="waitActions">
+                  <button class="btn small" id="retryBtn">Retry now</button>
+                  <button class="btn small" id="leaveBtn2">Back to home</button>
+                </div>
+              </div>
+            </div>
+            <div class="overlay hidden" id="soundOverlay">
+              <button class="btn primary" id="soundBtn">🔊 Click to enable sound</button>
+            </div>
+          </div>
+          <div class="controls">
+            <button class="btn icon" id="muteBtn" title="Mute / unmute (M)">🔇</button>
+            <input type="range" id="volume" min="0" max="1" step="0.01" value="1" aria-label="Volume">
+            <span class="info" id="streamInfo"></span>
+            <div class="spacer"></div>
+            <button class="btn icon" id="pipBtn" title="Picture-in-Picture">⧉</button>
+            <button class="btn icon" id="fsBtn" title="Fullscreen (F or double-click)">⛶</button>
+          </div>
+        </div>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <span class="pill">Room <b id="viewerRoomCode" style="letter-spacing:.15em"></b></span>
+          <span class="pill">👀 <b id="viewerCount2">–</b></span>
+          <span class="spacer"></span>
+          <button class="btn small" id="leaveBtn">Leave</button>
+        </div>
+        <div id="viewerMsg"></div>
+      </div>
+      <div class="col" id="viewerChatSlot"></div>
+    </div>
+  </section>
+
+  <!-- Chat (moved into whichever slot is active) -->
+  <div class="card chat hidden" id="chat">
+    <div class="chat-head"><b>💬 Chat</b><span class="label" id="chatPeers"></span></div>
+    <div class="chat-name">
+      <span>Name</span>
+      <input type="text" id="nickname" maxlength="24" placeholder="Your nickname">
+    </div>
+    <div class="chat-log" id="chatLog"><div class="chat-empty" id="chatEmpty">No messages yet. Say hi 👋</div></div>
+    <form class="chat-form" id="chatForm" autocomplete="off">
+      <input type="text" id="chatInput" placeholder="Type a message…" maxlength="500">
+      <button class="btn primary" type="submit">Send</button>
+    </form>
+  </div>
+</main>
+
+<footer>Peer-to-peer via WebRTC · Signaling by PeerJS · Nothing is recorded or stored.</footer>
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  // ---------- Config ----------
+  const ID_PREFIX = 'swf-room-';
+  const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O/1/I/L
+  const CODE_LEN = 6;
+  const VIDEO_BITRATE = 5_000_000;   // 5 Mbps
+  const AUDIO_BITRATE = 128_000;     // 128 kbps stereo Opus
+  const HEARTBEAT_MS = 4000;
+  const TIMEOUT_MS = 15000;
+
+  const DISPLAY_OPTIONS = {
+    video: { frameRate: 30, width: 1920, height: 1080 },
+    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+    systemAudio: 'include',
+    selfBrowserSurface: 'exclude',
+  };
+
+  // ---------- Helpers ----------
+  const $ = (id) => document.getElementById(id);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const randomCode = () => Array.from(crypto.getRandomValues(new Uint8Array(CODE_LEN)), (b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join('');
+  const normalizeCode = (s) => (s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const roomLink = (code) => `${location.origin}${location.pathname}?room=${code}`;
+
+  function show(section) {
+    for (const id of ['landing', 'host', 'viewer']) $(id).classList.toggle('hidden', id !== section);
+    const chat = $('chat');
+    if (section === 'host') { $('hostChatSlot').appendChild(chat); chat.classList.remove('hidden'); }
+    else if (section === 'viewer') { $('viewerChatSlot').appendChild(chat); chat.classList.remove('hidden'); }
+    else chat.classList.add('hidden');
+  }
+
+  function setStatus(level, text) {
+    const s = $('status');
+    if (!level) { s.classList.add('hidden'); return; }
+    s.classList.remove('hidden');
+    $('statusDot').className = 'dot ' + level;
+    $('statusText').textContent = text;
+  }
+
+  function message(containerId, kind, text) {
+    const el = $(containerId);
+    el.innerHTML = '';
+    if (!text) return;
+    const d = document.createElement('div');
+    d.className = 'msg ' + kind;
+    d.textContent = text;
+    el.appendChild(d);
+  }
+
+  let toastTimer;
+  function toast(text) {
+    const t = $('toast');
+    t.textContent = text;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+  }
+
+  function captureErrorText(err) {
+    switch (err && err.name) {
+      case 'NotAllowedError':
+      case 'PermissionDeniedError':
+        return 'Screen sharing permission was denied (or the picker was cancelled). Click "Share my screen" and choose a screen, window or tab.';
+      case 'NotFoundError': return 'No screen or window is available to capture.';
+      case 'NotReadableError': return 'Your system blocked screen capture. Another app may be using it, or OS screen-recording permission is off (macOS: System Settings → Privacy & Security → Screen Recording).';
+      case 'AbortError': return 'Screen capture was interrupted. Please try again.';
+      case 'InvalidStateError': return 'Screen sharing must be started by a click. Please try again.';
+      default: return 'Could not start screen sharing: ' + ((err && err.message) || err);
+    }
+  }
+
+  function peerErrorText(err) {
+    switch (err && err.type) {
+      case 'browser-incompatible': return 'This browser does not support WebRTC. Try a recent Chrome, Edge, Firefox or Safari.';
+      case 'network': return 'Lost connection to the signaling server. Check your internet connection.';
+      case 'server-error': return 'The signaling server is unreachable right now. Please try again shortly.';
+      case 'socket-error':
+      case 'socket-closed': return 'The connection to the signaling server dropped.';
+      case 'ssl-unavailable': return 'This page must be served over HTTPS.';
+      case 'webrtc': return 'A WebRTC error occurred while connecting.';
+      default: return (err && err.message) || String(err);
+    }
+  }
+
+  // Nickname (persisted)
+  const nickInput = $('nickname');
+  function getNick(fallback) {
+    const v = nickInput.value.trim().slice(0, 24);
+    return v || fallback;
+  }
+  nickInput.value = localStorage.getItem('swf-nick') || '';
+  nickInput.addEventListener('change', () => {
+    localStorage.setItem('swf-nick', nickInput.value.trim());
+    if (role === 'viewer') viewer.sendHello();
+  });
+
+  // SDP tweak: stereo, high-bitrate Opus
+  function sdpTransform(sdp) {
+    return sdp.replace(/a=fmtp:(\d+) (.*minptime=\d+.*)/g, (line, pt, params) => {
+      if (/stereo=1/.test(params)) return line;
+      return `a=fmtp:${pt} ${params};stereo=1;sprop-stereo=1;maxaveragebitrate=${AUDIO_BITRATE}`;
+    });
+  }
+
+  // Apply bitrate limits on senders once the connection is up
+  async function tuneSenders(pc) {
+    if (!pc) return;
+    for (const sender of pc.getSenders()) {
+      if (!sender.track) continue;
+      try {
+        const p = sender.getParameters();
+        if (!p.encodings || !p.encodings.length) p.encodings = [{}];
+        if (sender.track.kind === 'video') {
+          p.encodings[0].maxBitrate = VIDEO_BITRATE;
+          p.encodings[0].maxFramerate = 30;
+          p.encodings[0].priority = 'high';
+          p.encodings[0].networkPriority = 'high';
+          p.degradationPreference = 'maintain-framerate';
+        } else {
+          p.encodings[0].maxBitrate = AUDIO_BITRATE;
+          p.encodings[0].priority = 'high';
+        }
+        await sender.setParameters(p);
+      } catch (e) {
+        // Some browsers reject some fields; retry with just maxBitrate
+        try {
+          const p = sender.getParameters();
+          if (!p.encodings || !p.encodings.length) p.encodings = [{}];
+          p.encodings[0].maxBitrate = sender.track.kind === 'video' ? VIDEO_BITRATE : AUDIO_BITRATE;
+          await sender.setParameters(p);
+        } catch (e2) { console.warn('setParameters failed', e2); }
+      }
+    }
+  }
+
+  function whenConnected(pc, fn) {
+    if (!pc) return;
+    const check = () => {
+      if (pc.connectionState === 'connected' || pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
+        pc.removeEventListener('connectionstatechange', check);
+        pc.removeEventListener('iceconnectionstatechange', check);
+        fn();
+        return true;
+      }
+      return false;
+    };
+    if (!check()) {
+      pc.addEventListener('connectionstatechange', check);
+      pc.addEventListener('iceconnectionstatechange', check);
+    }
+  }
+
+  // ---------- Chat ----------
+  let role = null; // 'host' | 'viewer'
+  const chatLog = $('chatLog');
+
+  function addChat({ name, text, ts, host, me, sys }) {
+    $('chatEmpty')?.remove();
+    const d = document.createElement('div');
+    if (sys) {
+      d.className = 'chat-msg sys';
+      d.textContent = text;
+    } else {
+      d.className = 'chat-msg' + (me ? ' me' : '');
+      const who = document.createElement('span');
+      who.className = 'who' + (host ? ' host' : '');
+      who.textContent = name;
+      const body = document.createElement('span');
+      body.textContent = text;
+      const time = document.createElement('span');
+      time.className = 'time';
+      time.textContent = new Date(ts || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      d.append(who, body, time);
+    }
+    const atBottom = chatLog.scrollHeight - chatLog.scrollTop - chatLog.clientHeight < 60;
+    chatLog.appendChild(d);
+    while (chatLog.children.length > 300) chatLog.firstChild.remove();
+    if (atBottom || me) chatLog.scrollTop = chatLog.scrollHeight;
+  }
+
+  function resetChat() {
+    chatLog.innerHTML = '<div class="chat-empty" id="chatEmpty">No messages yet. Say hi 👋</div>';
+  }
+
+  $('chatForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = $('chatInput');
+    const text = input.value.trim().slice(0, 500);
+    if (!text) return;
+    input.value = '';
+    if (role === 'host') host.sendChat(text);
+    else if (role === 'viewer') viewer.sendChat(text);
+  });
+
+  // =====================================================================
+  //                               HOST
+  // =====================================================================
+  const host = {
+    peer: null,
+    code: null,
+    stream: null,      // outgoing stream (video + real or silent audio)
+    hasAudio: false,
+    viewers: new Map(), // peerId -> { conn, call, name, lastSeen }
+    heartbeat: null,
+    silentCtx: null,
+    ending: false,
+
+    async getStream() {
+      let s;
+      try {
+        s = await navigator.mediaDevices.getDisplayMedia(DISPLAY_OPTIONS);
+      } catch (err) {
+        // Retry with plain constraints if a browser chokes on the extended options
+        if (err && (err.name === 'TypeError' || err.name === 'OverconstrainedError' || err.name === 'NotSupportedError')) {
+          s = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+        } else throw err;
+      }
+      const v = s.getVideoTracks()[0];
+      if (v && 'contentHint' in v) v.contentHint = 'motion';
+      const a = s.getAudioTracks()[0];
+      if (a && 'contentHint' in a) a.contentHint = 'music';
+      return s;
+    },
+
+    // A silent track keeps an audio sender on every connection so a later
+    // source switch that does have audio can use replaceTrack as well.
+    silentTrack() {
+      try {
+        if (!this.silentCtx) this.silentCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const dst = this.silentCtx.createMediaStreamDestination();
+        const t = dst.stream.getAudioTracks()[0];
+        t._silent = true;
+        return t;
+      } catch { return null; }
+    },
+
+    buildOutgoing(captured) {
+      const v = captured.getVideoTracks()[0];
+      const a = captured.getAudioTracks()[0] || this.silentTrack();
+      this.hasAudio = captured.getAudioTracks().length > 0;
+      return new MediaStream([v, a].filter(Boolean));
+    },
+
+    async start() {
+      message('landingMsg', '', '');
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+        message('landingMsg', 'err', window.isSecureContext
+          ? 'Screen sharing is not supported in this browser. Use Chrome or Edge on a desktop computer. (You can still join a room from here.)'
+          : 'Screen sharing needs HTTPS. Open this page over https:// (GitHub Pages, Vercel and Netlify serve HTTPS automatically).');
+        return;
+      }
+      if (typeof Peer === 'undefined') {
+        message('landingMsg', 'err', 'Could not load PeerJS from the CDN. Check your connection or ad blocker, then reload.');
+        return;
+      }
+      let captured;
+      try { captured = await this.getStream(); }
+      catch (err) { message('landingMsg', 'err', captureErrorText(err)); return; }
+
+      role = 'host';
+      this.ending = false;
+      this.setStream(captured);
+      show('host');
+      resetChat();
+      $('roomCode').textContent = '······';
+      $('shareLink').value = 'Creating room…';
+      setStatus('warn', 'Creating room…');
+      this.openPeer();
+    },
+
+    openPeer(attempt = 0) {
+      const code = randomCode();
+      const peer = new Peer(ID_PREFIX + code, { debug: 1 });
+      this.peer = peer;
+
+      peer.on('open', () => {
+        this.code = code;
+        $('roomCode').textContent = code;
+        $('shareLink').value = roomLink(code);
+        setStatus('ok', 'Live · room open');
+        addChat({ sys: true, text: `Room ${code} created. Share the link to invite viewers.` });
+        this.startHeartbeat();
+      });
+
+      peer.on('connection', (conn) => this.onViewerConnection(conn));
+
+      peer.on('disconnected', () => {
+        if (this.ending || peer.destroyed) return;
+        setStatus('warn', 'Signaling lost · reconnecting…');
+        setTimeout(() => { if (!peer.destroyed && peer.disconnected) try { peer.reconnect(); } catch {} }, 1500);
+      });
+
+      peer.on('error', (err) => {
+        console.warn('host peer error', err.type, err);
+        if (err.type === 'unavailable-id' && attempt < 5) {
+          peer.destroy();
+          this.openPeer(attempt + 1);
+          return;
+        }
+        if (err.type === 'peer-unavailable') return; // a viewer went away mid-call
+        if (['network', 'server-error', 'socket-error', 'socket-closed', 'disconnected'].includes(err.type)) {
+          setStatus('warn', 'Signaling issue · retrying…');
+          message('hostMsg', 'warn', peerErrorText(err) + ' Viewers already connected keep watching; new viewers can join once it reconnects.');
+          setTimeout(() => { if (!peer.destroyed && peer.disconnected) try { peer.reconnect(); } catch {} }, 3000);
+          return;
+        }
+        setStatus('err', 'Error');
+        message('hostMsg', 'err', peerErrorText(err));
+      });
+
+      // Clear transient warnings once signaling is back
+      peer.on('open', () => { if ($('hostMsg').querySelector('.warn')) this.updateAudioWarning(); });
+    },
+
+    setStream(captured) {
+      this.captured = captured;
+      this.stream = this.buildOutgoing(captured);
+      const v = captured.getVideoTracks()[0];
+      // Detect the browser's own "Stop sharing" button
+      if (v) v.onended = () => { if (this.captured === captured) this.onStopped(true); };
+      $('preview').srcObject = captured;
+      $('previewEmpty').classList.add('hidden');
+      $('liveControls').classList.remove('hidden');
+      $('pausedControls').classList.add('hidden');
+      const settings = v ? v.getSettings() : {};
+      const surface = { monitor: 'Entire screen', window: 'Window', browser: 'Browser tab' }[settings.displaySurface] || 'Screen';
+      $('previewTag').textContent = `${surface}${settings.width ? ` · ${settings.width}×${settings.height}` : ''}`;
+      $('trackInfo').textContent = this.hasAudio ? '🔊 Sharing video + audio' : '🔇 Sharing video only (no audio)';
+      this.updateAudioWarning();
+    },
+
+    updateAudioWarning() {
+      if (!this.captured) { message('hostMsg', '', ''); return; }
+      if (!this.hasAudio) {
+        message('hostMsg', 'warn', "⚠️ No audio is being shared. Tick 'Share audio' in the picker; Chrome/Edge work best. Use \"Switch source\" to pick again with audio on.");
+      } else message('hostMsg', '', '');
+    },
+
+    stopTracks(captured) {
+      if (!captured) return;
+      for (const t of captured.getTracks()) { t.onended = null; t.stop(); }
+    },
+
+    async switchSource() {
+      let captured;
+      try { captured = await this.getStream(); }
+      catch (err) {
+        if (err && err.name === 'NotAllowedError') { toast('Switch cancelled'); return; }
+        message('hostMsg', 'err', captureErrorText(err)); return;
+      }
+      const old = this.captured;
+      const oldOutgoing = this.stream;
+      this.setStream(captured);
+      const newV = this.stream.getVideoTracks()[0];
+      const newA = this.stream.getAudioTracks()[0] || null;
+
+      for (const [id, v] of this.viewers) {
+        const pc = v.call && v.call.peerConnection;
+        if (!pc || ['failed', 'closed'].includes(pc.connectionState)) { this.callViewer(id); continue; }
+        const senders = pc.getSenders();
+        const vs = senders.find((s) => s.track && s.track.kind === 'video');
+        const as = senders.find((s) => s.track && s.track.kind === 'audio');
+        try {
+          if (vs) await vs.replaceTrack(newV); else { this.callViewer(id); continue; }
+          if (as) await as.replaceTrack(newA);
+          else if (newA) { this.callViewer(id); continue; }
+          tuneSenders(pc);
+        } catch (e) {
+          console.warn('replaceTrack failed, re-calling', e);
+          this.callViewer(id);
+        }
+      }
+      this.stopTracks(old);
+      for (const t of oldOutgoing.getAudioTracks()) if (t._silent) t.stop();
+      this.broadcast({ type: 'info', hasAudio: this.hasAudio });
+      toast('Source switched');
+    },
+
+    onStopped(fromBrowser) {
+      if (!this.captured) return;
+      this.stopTracks(this.captured);
+      if (this.stream) for (const t of this.stream.getTracks()) t.stop();
+      this.captured = null;
+      this.stream = null;
+      for (const v of this.viewers.values()) { try { v.call && v.call.close(); } catch {} v.call = null; }
+      this.broadcast({ type: 'stopped' });
+      $('preview').srcObject = null;
+      $('previewEmpty').classList.remove('hidden');
+      $('previewTag').textContent = 'Paused';
+      $('trackInfo').textContent = 'Viewers are waiting. Share again to continue in the same room.';
+      $('liveControls').classList.add('hidden');
+      $('pausedControls').classList.remove('hidden');
+      message('hostMsg', 'info', fromBrowser
+        ? 'Sharing was stopped from the browser bar. Viewers stay in the room; click "Share again" to resume.'
+        : 'Sharing stopped. Viewers stay in the room; click "Share again" to resume or "End room" to close it.');
+      setStatus('warn', 'Paused · room open');
+      addChat({ sys: true, text: 'Host stopped sharing.' });
+    },
+
+    async resume() {
+      let captured;
+      try { captured = await this.getStream(); }
+      catch (err) { message('hostMsg', 'err', captureErrorText(err)); return; }
+      this.setStream(captured);
+      setStatus('ok', 'Live · room open');
+      for (const id of this.viewers.keys()) this.callViewer(id);
+      addChat({ sys: true, text: 'Host started sharing again.' });
+    },
+
+    end() {
+      this.ending = true;
+      this.broadcast({ type: 'bye' });
+      clearInterval(this.heartbeat);
+      setTimeout(() => {
+        for (const v of this.viewers.values()) { try { v.call && v.call.close(); v.conn.close(); } catch {} }
+        this.viewers.clear();
+        if (this.peer) this.peer.destroy();
+        this.peer = null;
+      }, 200);
+      if (this.captured) this.stopTracks(this.captured);
+      if (this.stream) for (const t of this.stream.getTracks()) t.stop();
+      this.captured = this.stream = null;
+      $('preview').srcObject = null;
+      role = null;
+      setStatus(null);
+      message('hostMsg', '', '');
+      goHome();
+    },
+
+    onViewerConnection(conn) {
+      conn.on('open', () => {
+        const prev = this.viewers.get(conn.peer);
+        if (prev) { try { prev.call && prev.call.close(); prev.conn.close(); } catch {} }
+        const name = ((conn.metadata && conn.metadata.name) || 'Guest').toString().slice(0, 24);
+        const v = { conn, call: null, name, lastSeen: Date.now() };
+        this.viewers.set(conn.peer, v);
+        if (!prev) addChat({ sys: true, text: `${name} joined.` });
+        this.updateViewers();
+        conn.send({ type: 'welcome', hostName: getNick('Host'), hasAudio: this.hasAudio, live: !!this.stream });
+        if (this.stream) this.callViewer(conn.peer);
+        else conn.send({ type: 'stopped' });
+      });
+      conn.on('data', (msg) => this.onViewerData(conn, msg));
+      conn.on('close', () => this.dropViewer(conn.peer, conn));
+      conn.on('error', (e) => console.warn('viewer conn error', e));
+    },
+
+    onViewerData(conn, msg) {
+      const v = this.viewers.get(conn.peer);
+      if (!v || v.conn !== conn || !msg || typeof msg !== 'object') return;
+      v.lastSeen = Date.now();
+      switch (msg.type) {
+        case 'hello': {
+          const name = String(msg.name || 'Guest').slice(0, 24);
+          if (name !== v.name) { addChat({ sys: true, text: `${v.name} is now ${name}.` }); v.name = name; this.updateViewers(); }
+          break;
+        }
+        case 'chat': {
+          const text = String(msg.text || '').slice(0, 500);
+          if (!text) return;
+          const out = { type: 'chat', name: v.name, text, ts: Date.now() };
+          addChat(out);
+          this.broadcast(out, conn.peer);
+          break;
+        }
+        case 'resend': // viewer didn't get media, call again
+          if (this.stream) this.callViewer(conn.peer);
+          break;
+      }
+    },
+
+    callViewer(id) {
+      const v = this.viewers.get(id);
+      if (!v || !this.stream || !this.peer) return;
+      if (v.call) { const old = v.call; v.call = null; try { old.close(); } catch {} }
+      const call = this.peer.call(id, this.stream, { sdpTransform });
+      if (!call) return;
+      v.call = call;
+      whenConnected(call.peerConnection, () => tuneSenders(call.peerConnection));
+      call.on('close', () => { if (v.call === call) v.call = null; });
+      call.on('error', (e) => console.warn('call error', e));
+    },
+
+    dropViewer(id, conn) {
+      const v = this.viewers.get(id);
+      if (!v || (conn && v.conn !== conn)) return;
+      try { v.call && v.call.close(); } catch {}
+      try { v.conn.close(); } catch {}
+      this.viewers.delete(id);
+      addChat({ sys: true, text: `${v.name} left.` });
+      this.updateViewers();
+    },
+
+    broadcast(msg, exceptId) {
+      for (const [id, v] of this.viewers) {
+        if (id === exceptId) continue;
+        try { if (v.conn.open) v.conn.send(msg); } catch {}
+      }
+    },
+
+    sendChat(text) {
+      const msg = { type: 'chat', name: getNick('Host'), text, ts: Date.now(), host: true };
+      addChat({ ...msg, me: true });
+      this.broadcast(msg);
+    },
+
+    updateViewers() {
+      const n = this.viewers.size;
+      $('viewerCount').textContent = n;
+      $('viewerWord').textContent = n === 1 ? 'viewer' : 'viewers';
+      $('chatPeers').textContent = `${n} watching`;
+      const list = $('viewerList');
+      list.innerHTML = '';
+      for (const v of this.viewers.values()) {
+        const p = document.createElement('span');
+        p.className = 'pill';
+        p.textContent = v.name;
+        list.appendChild(p);
+      }
+      this.broadcast({ type: 'count', n });
+    },
+
+    startHeartbeat() {
+      clearInterval(this.heartbeat);
+      this.heartbeat = setInterval(() => {
+        const now = Date.now();
+        for (const [id, v] of this.viewers) {
+          if (now - v.lastSeen > TIMEOUT_MS) { this.dropViewer(id); continue; }
+          try { v.conn.send({ type: 'ping', n: this.viewers.size }); } catch {}
+        }
+      }, HEARTBEAT_MS);
+    },
+  };
+
+  // =====================================================================
+  //                              VIEWER
+  // =====================================================================
+  const viewer = {
+    peer: null,
+    conn: null,
+    call: null,
+    code: null,
+    retryTimer: null,
+    watchdog: null,
+    lastHeard: 0,
+    attempts: 0,
+    everConnected: false,
+    active: false,
+    mediaTimer: null,
+
+    join(code) {
+      code = normalizeCode(code);
+      if (code.length < 4) { message('landingMsg', 'err', 'Please enter a valid room code.'); return; }
+      if (typeof Peer === 'undefined') { message('landingMsg', 'err', 'Could not load PeerJS from the CDN. Check your connection or ad blocker, then reload.'); return; }
+      role = 'viewer';
+      this.code = code;
+      this.active = true;
+      this.attempts = 0;
+      this.everConnected = false;
+      if (normalizeCode(new URLSearchParams(location.search).get('room')) !== code) {
+        history.pushState({}, '', '?room=' + code);
+      }
+      $('viewerRoomCode').textContent = code;
+      $('viewerCount2').textContent = '–';
+      $('chatPeers').textContent = '';
+      $('streamInfo').textContent = '';
+      message('viewerMsg', '', '');
+      resetChat();
+      show('viewer');
+      this.waiting('Connecting…', 'Looking for the room.', true);
+      setStatus('warn', 'Connecting…');
+      this.createPeer();
+      this.startWatchdog();
+    },
+
+    createPeer() {
+      if (this.peer) { try { this.peer.destroy(); } catch {} }
+      const peer = new Peer({ debug: 1 });
+      this.peer = peer;
+      peer.on('open', () => { if (this.peer === peer) this.connect(); });
+      peer.on('call', (call) => this.onCall(call));
+      peer.on('disconnected', () => {
+        if (!this.active || this.peer !== peer || peer.destroyed) return;
+        setTimeout(() => { if (this.peer === peer && peer.disconnected && !peer.destroyed) try { peer.reconnect(); } catch {} }, 1500);
+      });
+      peer.on('error', (err) => {
+        if (this.peer !== peer || !this.active) return;
+        console.warn('viewer peer error', err.type, err);
+        if (err.type === 'peer-unavailable') {
+          if (this.everConnected) {
+            this.waiting('The host left', 'Waiting for the host to come back… This page reconnects automatically.', true, true);
+            setStatus('warn', 'Host offline · retrying');
+          } else {
+            this.waiting('Room not found', `No one is hosting room ${this.code} right now. Check the code, or wait for the host to start; retrying automatically.`, false, true);
+            setStatus('err', 'Room not found');
+          }
+          this.scheduleRetry();
+          return;
+        }
+        if (err.type === 'browser-incompatible') {
+          this.waiting('Browser not supported', peerErrorText(err), false, true);
+          setStatus('err', 'Unsupported browser');
+          return;
+        }
+        setStatus('warn', 'Reconnecting…');
+        message('viewerMsg', 'warn', peerErrorText(err) + ' Reconnecting…');
+        this.scheduleRetry(true);
+      });
+    },
+
+    connect() {
+      if (!this.active) return;
+      this.closeConn();
+      const conn = this.peer.connect(ID_PREFIX + this.code, {
+        reliable: true,
+        serialization: 'json',
+        metadata: { name: getNick(this.defaultName()) },
+      });
+      this.conn = conn;
+      const openTimeout = setTimeout(() => {
+        if (this.conn === conn && !conn.open) { try { conn.close(); } catch {} this.scheduleRetry(); }
+      }, 12000);
+      conn.on('open', () => {
+        clearTimeout(openTimeout);
+        if (this.conn !== conn) return;
+        this.attempts = 0;
+        this.lastHeard = Date.now();
+        const wasConnected = this.everConnected;
+        this.everConnected = true;
+        message('viewerMsg', '', '');
+        setStatus('ok', 'Connected');
+        addChat({ sys: true, text: wasConnected ? 'Reconnected to the room.' : `Joined room ${this.code}.` });
+        if (!this.hasVideo()) this.waiting('Connected', 'Waiting for the host\'s video…', true);
+        // If no media arrives, ask the host to call again
+        clearTimeout(this.mediaTimer);
+        this.mediaTimer = setTimeout(() => {
+          if (this.conn === conn && conn.open && !this.hasVideo() && this.hostLive) conn.send({ type: 'resend' });
+        }, 8000);
+      });
+      conn.on('data', (msg) => this.onData(conn, msg));
+      conn.on('close', () => {
+        clearTimeout(openTimeout);
+        if (this.conn !== conn || !this.active) return;
+        this.onLost('Connection to the host was lost');
+      });
+      conn.on('error', (e) => console.warn('conn error', e));
+    },
+
+    onLost(title) {
+      this.closeConn();
+      this.closeCall();
+      this.waiting(title, 'Reconnecting automatically…', true, true);
+      setStatus('warn', 'Reconnecting…');
+      this.scheduleRetry();
+    },
+
+    defaultName() {
+      let n = sessionStorage.getItem('swf-guest');
+      if (!n) { n = 'Guest-' + Math.floor(1000 + Math.random() * 9000); sessionStorage.setItem('swf-guest', n); }
+      return n;
+    },
+
+    sendHello() {
+      if (this.conn && this.conn.open) this.conn.send({ type: 'hello', name: getNick(this.defaultName()) });
+    },
+
+    sendChat(text) {
+      if (!this.conn || !this.conn.open) { toast('Not connected. Message not sent.'); return; }
+      const name = getNick(this.defaultName());
+      this.conn.send({ type: 'chat', text });
+      addChat({ name, text, ts: Date.now(), me: true });
+    },
+
+    onData(conn, msg) {
+      if (this.conn !== conn || !msg || typeof msg !== 'object') return;
+      this.lastHeard = Date.now();
+      switch (msg.type) {
+        case 'welcome':
+          this.hostLive = !!msg.live;
+          this.setAudioInfo(msg.hasAudio);
+          if (!msg.live) this.waiting('Host paused sharing', 'The stream will start as soon as the host shares again.', true);
+          break;
+        case 'info': this.setAudioInfo(msg.hasAudio); this.hostLive = true; break;
+        case 'ping': conn.send({ type: 'pong' }); if (msg.n != null) this.setCount(msg.n); break;
+        case 'count': this.setCount(msg.n); break;
+        case 'chat': addChat({ name: String(msg.name || 'Guest').slice(0, 24), text: String(msg.text || '').slice(0, 500), ts: msg.ts, host: !!msg.host }); break;
+        case 'stopped':
+          this.hostLive = false;
+          this.closeCall();
+          this.waiting('Host paused sharing', 'The stream will start again as soon as the host shares.', true);
+          setStatus('ok', 'Connected · paused');
+          break;
+        case 'bye':
+          this.closeCall();
+          this.closeConn();
+          this.waiting('The host ended the room', 'Sharing has finished. If the host starts again with the same link, this page reconnects.', false, true);
+          setStatus('err', 'Host left');
+          addChat({ sys: true, text: 'The host ended the room.' });
+          this.scheduleRetry(false, 10000);
+          break;
+      }
+    },
+
+    setCount(n) {
+      $('viewerCount2').textContent = n + (n === 1 ? ' viewer' : ' viewers');
+      $('chatPeers').textContent = `${n} watching`;
+    },
+
+    setAudioInfo(hasAudio) {
+      this.hostHasAudio = hasAudio;
+      if (hasAudio === false) message('viewerMsg', 'warn', 'The host is sharing without audio. They need to tick "Share audio" in the picker; Chrome/Edge work best.');
+      else if ($('viewerMsg').textContent.includes('without audio')) message('viewerMsg', '', '');
+      this.updateSoundOverlay();
+    },
+
+    onCall(call) {
+      if (!this.active) { call.close(); return; }
+      this.closeCall();
+      this.call = call;
+      this.hostLive = true;
+      call.answer(undefined, { sdpTransform });
+      call.on('stream', (stream) => {
+        if (this.call !== call) return;
+        const video = $('remote');
+        if (video.srcObject !== stream) video.srcObject = stream;
+        video.play().catch(() => {
+          // Autoplay blocked even when muted (rare): ask for a click
+          this.waiting('Click to start', 'Your browser needs a click to start playback.', false);
+          $('waitOverlay').onclick = () => { $('waitOverlay').onclick = null; video.play(); };
+        });
+      });
+      call.on('close', () => {
+        if (this.call !== call) return;
+        this.call = null;
+        if (this.active && this.conn && this.conn.open) this.waiting('Waiting for the host…', 'The stream will resume shortly.', true);
+      });
+      call.on('error', (e) => console.warn('call error', e));
+      const pc = call.peerConnection;
+      if (pc) pc.addEventListener('connectionstatechange', () => {
+        if (this.call !== call) return;
+        if (pc.connectionState === 'failed') {
+          message('viewerMsg', 'warn', 'The video connection failed (a strict firewall or NAT may be blocking it). Retrying…');
+          if (this.conn && this.conn.open) this.conn.send({ type: 'resend' });
+        }
+      });
+    },
+
+    hasVideo() {
+      const s = $('remote').srcObject;
+      return !!(s && s.getVideoTracks().some((t) => t.readyState === 'live'));
+    },
+
+    closeCall() {
+      if (this.call) { const c = this.call; this.call = null; try { c.close(); } catch {} }
+      $('remote').srcObject = null;
+      $('streamInfo').textContent = '';
+      this.updateSoundOverlay();
+    },
+
+    closeConn() {
+      if (this.conn) { const c = this.conn; this.conn = null; try { c.close(); } catch {} }
+    },
+
+    scheduleRetry(recreatePeer = false, delay) {
+      if (!this.active) return;
+      clearTimeout(this.retryTimer);
+      this.attempts++;
+      const ms = delay || Math.min(2000 * Math.pow(1.5, this.attempts - 1), 15000);
+      this.retryTimer = setTimeout(() => this.retryNow(recreatePeer), ms);
+    },
+
+    retryNow(recreatePeer = false) {
+      if (!this.active) return;
+      clearTimeout(this.retryTimer);
+      if (recreatePeer || !this.peer || this.peer.destroyed) { this.createPeer(); return; }
+      if (this.peer.disconnected) { try { this.peer.reconnect(); } catch { this.createPeer(); } return; }
+      this.connect();
+    },
+
+    startWatchdog() {
+      clearInterval(this.watchdog);
+      this.watchdog = setInterval(() => {
+        if (!this.active || !this.conn || !this.conn.open) return;
+        if (Date.now() - this.lastHeard > TIMEOUT_MS) this.onLost('Lost contact with the host');
+      }, 3000);
+    },
+
+    leave() {
+      this.active = false;
+      clearTimeout(this.retryTimer);
+      clearTimeout(this.mediaTimer);
+      clearInterval(this.watchdog);
+      this.closeCall();
+      this.closeConn();
+      if (this.peer) { try { this.peer.destroy(); } catch {} this.peer = null; }
+      if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {});
+      role = null;
+      setStatus(null);
+      goHome();
+    },
+
+    waiting(title, sub, spinner, actions = false) {
+      $('waitOverlay').classList.remove('hidden');
+      $('waitTitle').textContent = title;
+      $('waitSub').textContent = sub;
+      $('waitSpinner').classList.toggle('hidden', !spinner);
+      $('waitActions').classList.toggle('hidden', !actions);
+      this.updateSoundOverlay();
+    },
+
+    updateSoundOverlay() {
+      const v = $('remote');
+      const showIt = v.muted && this.hasVideo() && $('waitOverlay').classList.contains('hidden') && this.hostHasAudio !== false;
+      $('soundOverlay').classList.toggle('hidden', !showIt);
+      $('muteBtn').textContent = v.muted || v.volume === 0 ? '🔇' : '🔊';
+    },
+  };
+
+  // ---------- Player controls ----------
+  const video = $('remote');
+  const player = $('player');
+
+  video.addEventListener('playing', () => {
+    $('waitOverlay').classList.add('hidden');
+    $('waitOverlay').onclick = null;
+    viewer.updateSoundOverlay();
+  });
+  video.addEventListener('resize', () => {
+    if (video.videoWidth) $('streamInfo').textContent = `${video.videoWidth}×${video.videoHeight}`;
+  });
+  video.addEventListener('volumechange', () => viewer.updateSoundOverlay());
+
+  function setMuted(m) {
+    video.muted = m;
+    if (!m && video.volume === 0) { video.volume = 0.8; $('volume').value = 0.8; }
+    video.play().catch(() => {});
+    viewer.updateSoundOverlay();
+  }
+  $('soundBtn').addEventListener('click', () => setMuted(false));
+  $('muteBtn').addEventListener('click', () => setMuted(!video.muted));
+  $('volume').addEventListener('input', (e) => {
+    video.volume = parseFloat(e.target.value);
+    if (video.volume > 0 && video.muted) setMuted(false);
+    else viewer.updateSoundOverlay();
+  });
+
+  function toggleFullscreen() {
+    const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+    if (fsEl) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+    if (player.requestFullscreen) player.requestFullscreen().catch(() => video.webkitEnterFullscreen && video.webkitEnterFullscreen());
+    else if (player.webkitRequestFullscreen) player.webkitRequestFullscreen();
+    else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen(); // iOS Safari
+  }
+  $('fsBtn').addEventListener('click', toggleFullscreen);
+  video.addEventListener('dblclick', toggleFullscreen);
+
+  // Auto-hide controls in fullscreen
+  let idleTimer;
+  function poke() {
+    player.classList.remove('idle');
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => { if (document.fullscreenElement === player) player.classList.add('idle'); }, 2500);
+  }
+  player.addEventListener('mousemove', poke);
+  player.addEventListener('touchstart', poke, { passive: true });
+  document.addEventListener('fullscreenchange', poke);
+
+  if (!document.pictureInPictureEnabled && !video.webkitSupportsPresentationMode) $('pipBtn').classList.add('hidden');
+  $('pipBtn').addEventListener('click', async () => {
+    try {
+      if (document.pictureInPictureElement) await document.exitPictureInPicture();
+      else if (video.requestPictureInPicture) await video.requestPictureInPicture();
+      else if (video.webkitSetPresentationMode) video.webkitSetPresentationMode(video.webkitPresentationMode === 'picture-in-picture' ? 'inline' : 'picture-in-picture');
+    } catch (e) { toast('Picture-in-Picture is not available right now'); }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (role !== 'viewer' || e.target.closest('input, textarea')) return;
+    if (e.key === 'f' || e.key === 'F') toggleFullscreen();
+    else if (e.key === 'm' || e.key === 'M') setMuted(!video.muted);
+  });
+
+  // ---------- Landing / navigation ----------
+  function goHome() {
+    if (location.search) history.pushState({}, '', location.pathname);
+    show('landing');
+    resetChat();
+  }
+
+  $('homeLink').addEventListener('click', () => {
+    if (role === 'host') { if (confirm('End the room and stop sharing?')) host.end(); }
+    else if (role === 'viewer') viewer.leave();
+  });
+  $('shareBtn').addEventListener('click', () => host.start());
+  $('joinToggle').addEventListener('click', () => {
+    $('joinBox').classList.toggle('hidden');
+    if (!$('joinBox').classList.contains('hidden')) $('joinCode').focus();
+  });
+  $('joinBox').addEventListener('submit', (e) => {
+    e.preventDefault();
+    let val = $('joinCode').value.trim();
+    // Accept a pasted full link as well as a code
+    try { const u = new URL(val); val = u.searchParams.get('room') || val; } catch {}
+    viewer.join(val);
+  });
+
+  $('copyBtn').addEventListener('click', async () => {
+    const link = $('shareLink').value;
+    if (!host.code) return;
+    try { await navigator.clipboard.writeText(link); }
+    catch { $('shareLink').select(); document.execCommand('copy'); }
+    toast('Link copied!');
+  });
+  $('shareLink').addEventListener('focus', (e) => e.target.select());
+
+  $('stopBtn').addEventListener('click', () => host.onStopped(false));
+  $('switchBtn').addEventListener('click', () => host.switchSource());
+  $('resumeBtn').addEventListener('click', () => host.resume());
+  $('endBtn').addEventListener('click', () => host.end());
+  $('leaveBtn').addEventListener('click', () => viewer.leave());
+  $('leaveBtn2').addEventListener('click', () => viewer.leave());
+  $('retryBtn').addEventListener('click', () => { viewer.attempts = 0; viewer.waiting('Connecting…', 'Looking for the room.', true); viewer.retryNow(); });
+
+  window.addEventListener('beforeunload', (e) => {
+    if (role === 'host') {
+      host.broadcast({ type: 'bye' });
+      if (host.viewers.size) { e.preventDefault(); e.returnValue = ''; }
+    }
+  });
+
+  window.addEventListener('popstate', () => {
+    const code = normalizeCode(new URLSearchParams(location.search).get('room'));
+    if (role === 'viewer' && code !== viewer.code) { viewer.leave(); if (code) viewer.join(code); }
+    else if (!role && code) viewer.join(code);
+  });
+
+  // ---------- Boot ----------
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+    $('shareBtn').querySelector('.s').textContent = window.isSecureContext
+      ? 'Needs a desktop browser (Chrome/Edge)'
+      : 'Needs HTTPS';
+  }
+  const initial = normalizeCode(new URLSearchParams(location.search).get('room'));
+  if (initial) viewer.join(initial);
+  else show('landing');
+})();
+</script>
+</body>
+</html>
