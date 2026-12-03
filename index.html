@@ -160,12 +160,12 @@
 
   /* Fullscreen player */
   .player:fullscreen { border-radius: 0; border: 0; width: 100vw; height: 100vh; }
-  .player:fullscreen .stage { aspect-ratio: auto; height: 100%; }
+  .player:fullscreen .stage { aspect-ratio: auto !important; height: 100% !important; }
   .player:fullscreen .controls { position: absolute; left: 0; right: 0; bottom: 0; transition: opacity .3s; }
   .player:fullscreen.idle .controls { opacity: 0; }
   .player:fullscreen.idle { cursor: none; }
   .player:-webkit-full-screen { border-radius: 0; border: 0; width: 100vw; height: 100vh; }
-  .player:-webkit-full-screen .stage { aspect-ratio: auto; height: 100%; }
+  .player:-webkit-full-screen .stage { aspect-ratio: auto !important; height: 100% !important; }
   .player:-webkit-full-screen .controls { position: absolute; left: 0; right: 0; bottom: 0; }
 
   /* Chat */
@@ -201,6 +201,57 @@
   .chat-msg.sys { color: var(--muted); font-size: 12px; font-style: italic; text-align: center; }
   .chat-form { display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--border); }
   .chat-empty { color: var(--muted); font-size: 13px; text-align: center; margin: auto; }
+
+  /* Reactions */
+  .float-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 3; }
+  .float-emoji { position: absolute; bottom: 6%; font-size: 36px; text-align: center; animation: floatUp 3.2s ease-out forwards; filter: drop-shadow(0 4px 10px rgba(0,0,0,.5)); }
+  .float-emoji small { display: block; font-size: 11px; color: #fff; background: rgba(0,0,0,.6); border-radius: 6px; padding: 0 6px; margin-top: 2px; white-space: nowrap; }
+  @keyframes floatUp {
+    0% { transform: translateY(0) scale(.5); opacity: 0; }
+    12% { transform: translateY(-14px) scale(1.15); opacity: 1; }
+    100% { transform: translateY(-280px) scale(1); opacity: 0; }
+  }
+  .reactions { display: flex; gap: 2px; flex-wrap: wrap; }
+  .reactions button { background: none; border: 0; font-size: 20px; line-height: 1; cursor: pointer; padding: 6px; border-radius: 8px; transition: transform .1s, background .15s; }
+  .reactions button:hover { background: rgba(255,255,255,.12); transform: scale(1.2); }
+
+  /* Stats overlay */
+  .stats { position: absolute; top: 10px; left: 10px; z-index: 4; background: rgba(0,0,0,.72); border: 1px solid rgba(255,255,255,.1); padding: 8px 10px; border-radius: 8px; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre; pointer-events: none; }
+
+  /* Fit modes and theater mode */
+  .player.fit-cover video#remote { object-fit: cover; }
+  .player.fit-fill video#remote { object-fit: fill; }
+  body.theater main { max-width: none; }
+  body.theater #viewer .room { grid-template-columns: 1fr; }
+  body.theater #viewer .player .stage { aspect-ratio: auto; height: calc(100vh - 170px); min-height: 240px; }
+  .btn.active { background: rgba(124,92,255,.35) !important; border-color: rgba(124,92,255,.7) !important; }
+
+  /* Fullscreen chat + friends */
+  .fs-chat { display: none; }
+  .player:fullscreen .fs-chat { display: flex; position: absolute; left: 16px; bottom: 76px; width: min(440px, 70vw); flex-direction: column; gap: 6px; z-index: 5; }
+  .fs-bubble { background: rgba(0,0,0,.68); padding: 6px 11px; border-radius: 10px; font-size: 15px; width: fit-content; max-width: 100%; overflow-wrap: anywhere; animation: bubble 8s forwards; }
+  .fs-bubble b { margin-right: 6px; color: #c9bcff; }
+  @keyframes bubble { 0% { opacity: 0; transform: translateY(6px); } 4% { opacity: 1; transform: none; } 85% { opacity: 1; } 100% { opacity: 0; } }
+  .fs-chat form { display: flex; gap: 6px; }
+  .fs-chat input { background: rgba(0,0,0,.75); }
+  .tiles.fs-tiles { position: absolute; top: 12px; right: 12px; z-index: 5; display: flex; flex-direction: column; gap: 8px; padding: 0; width: clamp(140px, 16vw, 240px); }
+  .tiles.fs-tiles .tiles-empty { display: none; }
+  .player:fullscreen.idle .fs-tiles { opacity: .85; }
+
+  /* Host extras */
+  .preview-wrap.private { outline: 3px solid var(--err); outline-offset: -3px; }
+  select { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 13px; }
+  .field { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+  .host-stats { font-size: 12px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+  /* Shortcuts dialog */
+  dialog { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 14px; padding: 20px 22px; max-width: 420px; width: calc(100% - 32px); }
+  dialog::backdrop { background: rgba(0,0,0,.6); }
+  dialog h3 { margin: 0 0 12px; }
+  dialog table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  dialog td { padding: 5px 0; }
+  dialog td:first-child { width: 90px; }
+  kbd { background: var(--panel-2); border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 6px; padding: 1px 7px; font: 12px ui-monospace, monospace; }
 
   .toast {
     position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(20px);
@@ -273,6 +324,8 @@
         <li>Viewers can watch on any modern browser, including phones. Sharing needs a desktop browser.</li>
         <li>Video goes directly between browsers (WebRTC). The host uploads one copy of the stream per viewer, so a good upload connection helps when several people are watching.</li>
         <li>Viewers start muted because browsers block autoplay with sound. Click <b>“Click to enable sound”</b>.</li>
+        <li><b>While watching:</b> fullscreen shows chat messages, reactions and friends' cameras on top of the video. Try theater mode, Picture-in-Picture, Fit/Fill, screenshots and reactions. Press <kbd>?</kbd> for keyboard shortcuts.</li>
+        <li><b>Hosting:</b> pick the stream quality (up to 1440p at 60 fps), hide your screen for a moment (e.g. to type a password), and watch your upload speed. Every viewer gets their own copy, so use 720p or 1080p at 30 fps if several people join on a slow connection.</li>
         <li><b>Mic &amp; camera:</b> anyone in the room can turn on their mic or camera to talk. Use <b>headphones</b> so the movie and voices don't echo back through your microphone.</li>
       </ul>
     </details>
@@ -308,10 +361,12 @@
               <video id="preview" autoplay muted playsinline></video>
               <span class="tag" id="previewTag">Preview</span>
               <div class="preview-empty hidden" id="previewEmpty">Not sharing right now.</div>
+              <div class="float-layer" id="hostFloat"></div>
             </div>
             <div class="col" style="flex:1 1 200px">
               <div class="host-controls" id="liveControls">
                 <button class="btn" id="switchBtn">🔄 Switch source</button>
+                <button class="btn" id="hideBtn" title="Show viewers a 'screen hidden' card, e.g. while you type a password">🙈 Hide screen</button>
                 <button class="btn danger" id="stopBtn">⏹ Stop sharing</button>
               </div>
               <div class="host-controls hidden" id="pausedControls">
@@ -319,6 +374,17 @@
                 <button class="btn danger" id="endBtn">✖ End room</button>
               </div>
               <div style="color:var(--muted);font-size:13px" id="trackInfo"></div>
+              <label class="field">Quality
+                <select id="quality">
+                  <option value="720p30">720p · 30 fps (lighter upload)</option>
+                  <option value="1080p30">1080p · 30 fps (recommended)</option>
+                  <option value="1080p60">1080p · 60 fps (games, sports)</option>
+                  <option value="1440p30">1440p · 30 fps</option>
+                  <option value="1440p60">1440p · 60 fps (fast upload only)</option>
+                </select>
+              </label>
+              <div class="host-stats" id="hostStats"></div>
+              <div class="reactions" id="hostReactions" title="Send a reaction (keys 1–6)"></div>
             </div>
           </div>
         </div>
@@ -345,17 +411,35 @@
                 </div>
               </div>
             </div>
+            <div class="overlay hidden" id="privateOverlay">
+              <div class="box"><div class="big">🙈 The host hid their screen</div><div class="sub">It will be back in a moment.</div></div>
+            </div>
             <div class="overlay hidden" id="soundOverlay">
               <button class="btn primary" id="soundBtn">🔊 Click to enable sound</button>
+            </div>
+            <div class="float-layer" id="viewerFloat"></div>
+            <div class="stats hidden" id="stats"></div>
+            <div class="fs-chat" id="fsChat">
+              <div id="fsFeed" style="display:flex;flex-direction:column;gap:6px"></div>
+              <form id="fsChatForm" class="hidden" autocomplete="off">
+                <input type="text" id="fsChatInput" placeholder="Message everyone… (Enter to send)" maxlength="500">
+              </form>
             </div>
           </div>
           <div class="controls">
             <button class="btn icon" id="muteBtn" title="Mute / unmute (M)">🔇</button>
             <input type="range" id="volume" min="0" max="1" step="0.01" value="1" aria-label="Volume">
             <span class="info" id="streamInfo"></span>
+            <div class="reactions" id="viewerReactions"></div>
             <div class="spacer"></div>
-            <button class="btn icon" id="pipBtn" title="Picture-in-Picture">⧉</button>
+            <button class="btn icon" id="chatBtn" title="Chat (C)">💬</button>
+            <button class="btn icon" id="statsBtn" title="Connection stats (I)">📊</button>
+            <button class="btn icon" id="shotBtn" title="Save a screenshot (S)">📸</button>
+            <button class="btn icon" id="fitBtn" title="Fit / Fill / Stretch (Z)">⤢</button>
+            <button class="btn icon" id="theaterBtn" title="Theater mode (T)">▭</button>
+            <button class="btn icon" id="pipBtn" title="Picture-in-Picture (P)">⧉</button>
             <button class="btn icon" id="fsBtn" title="Fullscreen (F or double-click)">⛶</button>
+            <button class="btn icon" id="keysBtn" title="Keyboard shortcuts (?)">⌨️</button>
           </div>
         </div>
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
@@ -399,6 +483,24 @@
 <footer>Peer-to-peer via WebRTC · Signaling by PeerJS · Nothing is recorded or stored.</footer>
 <div class="toast" id="toast"></div>
 
+<dialog id="keysDialog">
+  <h3>⌨️ Keyboard shortcuts</h3>
+  <table>
+    <tr><td><kbd>F</kbd></td><td>Fullscreen (or double-click the video)</td></tr>
+    <tr><td><kbd>M</kbd></td><td>Mute / unmute</td></tr>
+    <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>Volume up / down</td></tr>
+    <tr><td><kbd>T</kbd></td><td>Theater mode</td></tr>
+    <tr><td><kbd>P</kbd></td><td>Picture-in-Picture</td></tr>
+    <tr><td><kbd>Z</kbd></td><td>Fit / Fill / Stretch video</td></tr>
+    <tr><td><kbd>C</kbd></td><td>Chat (works in fullscreen too)</td></tr>
+    <tr><td><kbd>S</kbd></td><td>Save a screenshot</td></tr>
+    <tr><td><kbd>I</kbd></td><td>Connection stats</td></tr>
+    <tr><td><kbd>1</kbd>–<kbd>6</kbd></td><td>Send a reaction</td></tr>
+    <tr><td><kbd>?</kbd></td><td>This help</td></tr>
+  </table>
+  <form method="dialog" style="margin-top:14px;text-align:right"><button class="btn primary">Got it</button></form>
+</dialog>
+
 <script>
 (() => {
   'use strict';
@@ -407,17 +509,28 @@
   const ID_PREFIX = 'swf-room-';
   const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O/1/I/L
   const CODE_LEN = 6;
-  const VIDEO_BITRATE = 5_000_000;   // 5 Mbps
   const AUDIO_BITRATE = 128_000;     // 128 kbps stereo Opus
   const HEARTBEAT_MS = 4000;
   const TIMEOUT_MS = 15000;
 
-  const DISPLAY_OPTIONS = {
-    video: { frameRate: 30, width: 1920, height: 1080 },
+  const QUALITY = {
+    '720p30':  { w: 1280, h: 720,  fps: 30, br: 3_000_000 },
+    '1080p30': { w: 1920, h: 1080, fps: 30, br: 5_000_000 },
+    '1080p60': { w: 1920, h: 1080, fps: 60, br: 8_000_000 },
+    '1440p30': { w: 2560, h: 1440, fps: 30, br: 9_000_000 },
+    '1440p60': { w: 2560, h: 1440, fps: 60, br: 12_000_000 },
+  };
+  let qualityKey = QUALITY[localStorage.getItem('swf-quality')] ? localStorage.getItem('swf-quality') : '1080p30';
+  const quality = () => QUALITY[qualityKey];
+  const videoBitrate = () => quality().br;
+  const REACTIONS = ['😂', '❤️', '🔥', '👏', '😮', '😢'];
+
+  const displayOptions = () => ({
+    video: { frameRate: quality().fps, width: quality().w, height: quality().h },
     audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, restrictOwnAudio: true, suppressLocalAudioPlayback: false },
     systemAudio: 'include',
     selfBrowserSurface: 'exclude',
-  };
+  });
 
   // ---------- Helpers ----------
   const $ = (id) => document.getElementById(id);
@@ -518,8 +631,8 @@
         const p = sender.getParameters();
         if (!p.encodings || !p.encodings.length) p.encodings = [{}];
         if (sender.track.kind === 'video') {
-          p.encodings[0].maxBitrate = VIDEO_BITRATE;
-          p.encodings[0].maxFramerate = 30;
+          p.encodings[0].maxBitrate = videoBitrate();
+          p.encodings[0].maxFramerate = quality().fps;
           p.encodings[0].priority = 'high';
           p.encodings[0].networkPriority = 'high';
           p.degradationPreference = 'maintain-framerate';
@@ -533,7 +646,7 @@
         try {
           const p = sender.getParameters();
           if (!p.encodings || !p.encodings.length) p.encodings = [{}];
-          p.encodings[0].maxBitrate = sender.track.kind === 'video' ? VIDEO_BITRATE : AUDIO_BITRATE;
+          p.encodings[0].maxBitrate = sender.track.kind === 'video' ? videoBitrate() : AUDIO_BITRATE;
           await sender.setParameters(p);
         } catch (e2) { console.warn('setParameters failed', e2); }
       }
@@ -561,8 +674,25 @@
   let role = null; // 'host' | 'viewer'
   const chatLog = $('chatLog');
 
+  const BASE_TITLE = document.title;
+  let unread = 0;
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { unread = 0; document.title = BASE_TITLE; } });
+
+  function fsBubble(name, text) {
+    const feed = $('fsFeed');
+    const b = document.createElement('div');
+    b.className = 'fs-bubble';
+    if (name) { const n = document.createElement('b'); n.textContent = name; b.appendChild(n); }
+    b.appendChild(document.createTextNode(text));
+    feed.appendChild(b);
+    while (feed.children.length > 5) feed.firstChild.remove();
+    setTimeout(() => b.remove(), 8000);
+  }
+
   function addChat({ name, text, ts, host, me, sys }) {
     $('chatEmpty')?.remove();
+    if (role === 'viewer' && (document.fullscreenElement || document.webkitFullscreenElement)) fsBubble(sys ? '' : (me ? 'You' : name), text);
+    if (!me && !sys && document.hidden) { unread++; document.title = `(${unread}) ${BASE_TITLE}`; }
     const d = document.createElement('div');
     if (sys) {
       d.className = 'chat-msg sys';
@@ -598,6 +728,39 @@
     if (role === 'host') host.sendChat(text);
     else if (role === 'viewer') viewer.sendChat(text);
   });
+
+  // ---------- Reactions ----------
+  function showReaction(emoji, name) {
+    if (!REACTIONS.includes(emoji)) return;
+    const layer = $(role === 'host' ? 'hostFloat' : 'viewerFloat');
+    const el = document.createElement('div');
+    el.className = 'float-emoji';
+    el.style.left = (8 + Math.random() * 80) + '%';
+    el.textContent = emoji;
+    if (name) { const n = document.createElement('small'); n.textContent = name; el.appendChild(n); }
+    layer.appendChild(el);
+    while (layer.children.length > 40) layer.firstChild.remove();
+    setTimeout(() => el.remove(), 3300);
+  }
+  let lastReact = 0;
+  function sendReaction(emoji) {
+    const now = Date.now();
+    if (now - lastReact < 250 || !REACTIONS.includes(emoji)) return;
+    lastReact = now;
+    showReaction(emoji, 'You');
+    if (role === 'host') host.broadcast({ type: 'react', emoji, name: getNick('Host') });
+    else if (role === 'viewer' && viewer.conn && viewer.conn.open) viewer.conn.send({ type: 'react', emoji });
+  }
+  for (const id of ['viewerReactions', 'hostReactions']) {
+    for (const [i, emoji] of REACTIONS.entries()) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = emoji;
+      b.title = `React ${emoji} (${i + 1})`;
+      b.addEventListener('click', () => sendReaction(emoji));
+      $(id).appendChild(b);
+    }
+  }
 
   // =====================================================================
   //                 MIC & CAMERA (mesh between everyone)
@@ -918,7 +1081,7 @@
     async getStream() {
       let s;
       try {
-        s = await navigator.mediaDevices.getDisplayMedia(DISPLAY_OPTIONS);
+        s = await navigator.mediaDevices.getDisplayMedia(displayOptions());
       } catch (err) {
         // Retry with plain constraints if a browser chokes on the extended options
         if (err && (err.name === 'TypeError' || err.name === 'OverconstrainedError' || err.name === 'NotSupportedError')) {
@@ -1033,8 +1196,13 @@
       const v = captured.getVideoTracks()[0];
       // Detect the browser's own "Stop sharing" button
       if (v) v.onended = () => { if (this.captured === captured) this.onStopped(true); };
-      $('preview').srcObject = captured;
+      // Preview uses a clone so "Hide screen" (which disables the outgoing track) doesn't black it out
+      if (this.previewTrack) this.previewTrack.stop();
+      this.previewTrack = v ? v.clone() : null;
+      $('preview').srcObject = this.previewTrack ? new MediaStream([this.previewTrack]) : captured;
+      if (v) v.enabled = !this.hidden;
       $('previewEmpty').classList.add('hidden');
+      this.startStats();
       $('liveControls').classList.remove('hidden');
       $('pausedControls').classList.add('hidden');
       const settings = v ? v.getSettings() : {};
@@ -1042,6 +1210,78 @@
       $('previewTag').textContent = `${surface}${settings.width ? ` · ${settings.width}×${settings.height}` : ''}`;
       $('trackInfo').textContent = this.hasAudio ? '🔊 Sharing video + audio' : '🔇 Sharing video only (no audio)';
       this.updateAudioWarning();
+      this.updateHideUi();
+    },
+
+    setHidden(on) {
+      this.hidden = on;
+      const v = this.stream && this.stream.getVideoTracks()[0];
+      if (v) v.enabled = !on;
+      this.broadcast({ type: 'info', hasAudio: this.hasAudio, hidden: on });
+      this.updateHideUi();
+      toast(on ? 'Screen hidden from viewers' : 'Viewers can see your screen again');
+    },
+
+    updateHideUi() {
+      $('hideBtn').textContent = this.hidden ? '👁 Show screen' : '🙈 Hide screen';
+      $('hideBtn').classList.toggle('active', !!this.hidden);
+      $('preview').parentElement.classList.toggle('private', !!this.hidden && !!this.captured);
+      if (this.captured) {
+        const base = $('previewTag').textContent.replace(/ · hidden from viewers$/, '');
+        $('previewTag').textContent = base + (this.hidden ? ' · hidden from viewers' : '');
+      }
+    },
+
+    async setQuality(key) {
+      if (!QUALITY[key]) return;
+      qualityKey = key;
+      localStorage.setItem('swf-quality', key);
+      const q = quality();
+      const v = this.captured && this.captured.getVideoTracks()[0];
+      if (v) {
+        try { await v.applyConstraints({ width: q.w, height: q.h, frameRate: q.fps }); }
+        catch (e) { console.warn('applyConstraints failed', e); }
+        if (this.previewTrack) this.previewTrack.applyConstraints({ width: q.w, height: q.h, frameRate: q.fps }).catch(() => {});
+        const st = v.getSettings();
+        if (st.width) $('previewTag').textContent = $('previewTag').textContent.replace(/\d+×\d+/, `${st.width}×${st.height}`);
+      }
+      for (const viewerInfo of this.viewers.values()) if (viewerInfo.call) tuneSenders(viewerInfo.call.peerConnection);
+      toast(`Quality: ${key.replace('p', 'p · ')} fps`);
+    },
+
+    // Upload speed + what's limiting quality
+    startStats() {
+      clearInterval(this.statsTimer);
+      this.lastBytes = null;
+      this.statsTimer = setInterval(() => this.pollStats(), 2000);
+    },
+
+    async pollStats() {
+      if (!this.captured) { $('hostStats').textContent = ''; return; }
+      let bytes = 0, limit = '', fps = 0, n = 0;
+      for (const v of this.viewers.values()) {
+        const pc = v.call && v.call.peerConnection;
+        if (!pc) continue;
+        try {
+          const stats = await pc.getStats();
+          stats.forEach((r) => {
+            if (r.type !== 'outbound-rtp') return;
+            bytes += r.bytesSent || 0;
+            if (r.kind === 'video') {
+              n++;
+              fps += r.framesPerSecond || 0;
+              if (r.qualityLimitationReason && r.qualityLimitationReason !== 'none') limit = r.qualityLimitationReason;
+            }
+          });
+        } catch {}
+      }
+      const now = performance.now();
+      let mbps = 0;
+      if (this.lastBytes && bytes >= this.lastBytes.bytes) mbps = ((bytes - this.lastBytes.bytes) * 8) / ((now - this.lastBytes.t) * 1000);
+      this.lastBytes = { bytes, t: now };
+      if (!n) { $('hostStats').textContent = '⬆ waiting for viewers…'; return; }
+      const why = { bandwidth: '⚠ limited by upload speed', cpu: '⚠ limited by CPU' }[limit] || '';
+      $('hostStats').textContent = `⬆ ${mbps.toFixed(1)} Mbps total · ${Math.round(fps / n)} fps ${why}`;
     },
 
     updateAudioWarning() {
@@ -1087,13 +1327,18 @@
       }
       this.stopTracks(old);
       for (const t of oldOutgoing.getAudioTracks()) if (t._silent) t.stop();
-      this.broadcast({ type: 'info', hasAudio: this.hasAudio });
+      this.broadcast({ type: 'info', hasAudio: this.hasAudio, hidden: !!this.hidden });
       toast('Source switched');
     },
 
     onStopped(fromBrowser) {
       if (!this.captured) return;
       this.stopTracks(this.captured);
+      if (this.previewTrack) { this.previewTrack.stop(); this.previewTrack = null; }
+      clearInterval(this.statsTimer);
+      $('hostStats').textContent = '';
+      this.hidden = false;
+      this.updateHideUi();
       if (this.stream) for (const t of this.stream.getTracks()) t.stop();
       this.captured = null;
       this.stream = null;
@@ -1119,6 +1364,7 @@
       this.setStream(captured);
       setStatus('ok', 'Live · room open');
       for (const id of this.viewers.keys()) this.callViewer(id);
+      this.broadcast({ type: 'info', hasAudio: this.hasAudio, hidden: false });
       addChat({ sys: true, text: 'Host started sharing again.' });
     },
 
@@ -1135,6 +1381,10 @@
       }, 200);
       if (this.captured) this.stopTracks(this.captured);
       if (this.stream) for (const t of this.stream.getTracks()) t.stop();
+      if (this.previewTrack) { this.previewTrack.stop(); this.previewTrack = null; }
+      clearInterval(this.statsTimer);
+      this.hidden = false;
+      this.updateHideUi();
       this.captured = this.stream = null;
       $('preview').srcObject = null;
       role = null;
@@ -1152,7 +1402,7 @@
         this.viewers.set(conn.peer, v);
         if (!prev) addChat({ sys: true, text: `${name} joined.` });
         this.updateViewers();
-        conn.send({ type: 'welcome', hostName: getNick('Host'), hasAudio: this.hasAudio, live: !!this.stream });
+        conn.send({ type: 'welcome', hostName: getNick('Host'), hasAudio: this.hasAudio, live: !!this.stream, hidden: !!this.hidden });
         if (this.stream) this.callViewer(conn.peer);
         else conn.send({ type: 'stopped' });
       });
@@ -1177,6 +1427,14 @@
           const out = { type: 'chat', name: v.name, text, ts: Date.now() };
           addChat(out);
           this.broadcast(out, conn.peer);
+          break;
+        }
+        case 'react': {
+          const now = Date.now();
+          if (!REACTIONS.includes(msg.emoji) || now - (v.lastReact || 0) < 200) return;
+          v.lastReact = now;
+          showReaction(msg.emoji, v.name);
+          this.broadcast({ type: 'react', emoji: msg.emoji, name: v.name }, conn.peer);
           break;
         }
         case 'media':
@@ -1292,6 +1550,7 @@
       message('viewerMsg', '', '');
       resetChat();
       show('viewer');
+      setTheater(!!localStorage.getItem('swf-theater'));
       this.waiting('Connecting…', 'Looking for the room.', true);
       setStatus('warn', 'Connecting…');
       this.createPeer();
@@ -1406,16 +1665,19 @@
       switch (msg.type) {
         case 'welcome':
           this.hostLive = !!msg.live;
+          this.setHidden(!!msg.hidden);
           this.setAudioInfo(msg.hasAudio);
           if (!msg.live) this.waiting('Host paused sharing', 'The stream will start as soon as the host shares again.', true);
           break;
-        case 'info': this.setAudioInfo(msg.hasAudio); this.hostLive = true; break;
+        case 'info': this.setAudioInfo(msg.hasAudio); this.setHidden(!!msg.hidden); this.hostLive = true; break;
+        case 'react': showReaction(msg.emoji, String(msg.name || '').slice(0, 24)); break;
         case 'ping': conn.send({ type: 'pong' }); if (msg.n != null) this.setCount(msg.n); break;
         case 'count': this.setCount(msg.n); break;
         case 'roster': if (Array.isArray(msg.list)) talk.onRoster(msg.list.slice(0, 64)); break;
         case 'chat': addChat({ name: String(msg.name || 'Guest').slice(0, 24), text: String(msg.text || '').slice(0, 500), ts: msg.ts, host: !!msg.host }); break;
         case 'stopped':
           this.hostLive = false;
+          this.setHidden(false);
           this.closeCall();
           this.waiting('Host paused sharing', 'The stream will start again as soon as the host shares.', true);
           setStatus('ok', 'Connected · paused');
@@ -1430,6 +1692,11 @@
           this.scheduleRetry(false, 10000);
           break;
       }
+    },
+
+    setHidden(on) {
+      this.hostHidden = on;
+      $('privateOverlay').classList.toggle('hidden', !on);
     },
 
     setCount(n) {
@@ -1520,6 +1787,9 @@
 
     leave() {
       talk.reset();
+      this.setHidden(false);
+      if (document.body.classList.contains('theater')) document.body.classList.remove('theater');
+      stopStats();
       this.active = false;
       clearTimeout(this.retryTimer);
       clearTimeout(this.mediaTimer);
@@ -1593,7 +1863,9 @@
   function poke() {
     player.classList.remove('idle');
     clearTimeout(idleTimer);
-    idleTimer = setTimeout(() => { if (document.fullscreenElement === player) player.classList.add('idle'); }, 2500);
+    idleTimer = setTimeout(() => {
+      if (document.fullscreenElement === player && document.activeElement !== $('fsChatInput')) player.classList.add('idle');
+    }, 2500);
   }
   player.addEventListener('mousemove', poke);
   player.addEventListener('touchstart', poke, { passive: true });
@@ -1608,10 +1880,152 @@
     } catch (e) { toast('Picture-in-Picture is not available right now'); }
   });
 
+  // Theater mode
+  function setTheater(on) {
+    document.body.classList.toggle('theater', on);
+    $('theaterBtn').classList.toggle('active', on);
+    localStorage.setItem('swf-theater', on ? '1' : '');
+  }
+  $('theaterBtn').addEventListener('click', () => setTheater(!document.body.classList.contains('theater')));
+
+  // Fit / Fill / Stretch
+  const FITS = [['contain', 'Fit'], ['cover', 'Fill (crop)'], ['fill', 'Stretch']];
+  let fitIndex = Math.max(0, FITS.findIndex(([f]) => f === localStorage.getItem('swf-fit')));
+  function applyFit(announce) {
+    const [fit, label] = FITS[fitIndex];
+    player.classList.toggle('fit-cover', fit === 'cover');
+    player.classList.toggle('fit-fill', fit === 'fill');
+    $('fitBtn').title = `Video: ${label} (Z to change)`;
+    localStorage.setItem('swf-fit', fit);
+    if (announce) toast(`Video: ${label}`);
+  }
+  $('fitBtn').addEventListener('click', () => { fitIndex = (fitIndex + 1) % FITS.length; applyFit(true); });
+  applyFit(false);
+
+  // Screenshot
+  function screenshot() {
+    if (!video.videoWidth) { toast('Nothing to capture yet'); return; }
+    const c = document.createElement('canvas');
+    c.width = video.videoWidth; c.height = video.videoHeight;
+    c.getContext('2d').drawImage(video, 0, 0);
+    c.toBlob((blob) => {
+      if (!blob) return;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `screenshot-${viewer.code || 'room'}-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.png`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      toast('📸 Screenshot saved');
+    }, 'image/png');
+  }
+  $('shotBtn').addEventListener('click', screenshot);
+
+  // Connection stats
+  let statsTimer = null, lastIn = null;
+  function stopStats() { clearInterval(statsTimer); statsTimer = null; $('stats').classList.add('hidden'); $('statsBtn').classList.remove('active'); }
+  async function pollViewerStats() {
+    const pc = viewer.call && viewer.call.peerConnection;
+    if (!pc) { $('stats').textContent = 'No stream yet'; return; }
+    const r = await pc.getStats().catch(() => null);
+    if (!r) return;
+    let v = null, a = null, pair = null, codecs = {}, cands = {};
+    r.forEach((x) => {
+      if (x.type === 'inbound-rtp' && x.kind === 'video') v = x;
+      else if (x.type === 'inbound-rtp' && x.kind === 'audio') a = x;
+      else if (x.type === 'candidate-pair' && x.nominated && x.state === 'succeeded') pair = x;
+      else if (x.type === 'codec') codecs[x.id] = x;
+      else if (x.type === 'local-candidate' || x.type === 'remote-candidate') cands[x.id] = x;
+    });
+    const now = performance.now();
+    const bytes = (v ? v.bytesReceived : 0) + (a ? a.bytesReceived : 0);
+    const mbps = lastIn && bytes >= lastIn.bytes ? ((bytes - lastIn.bytes) * 8) / ((now - lastIn.t) * 1000) : 0;
+    lastIn = { bytes, t: now };
+    const codec = (x) => (x && codecs[x.codecId] ? codecs[x.codecId].mimeType.split('/')[1] : '–');
+    const relay = pair && cands[pair.localCandidateId] && cands[pair.localCandidateId].candidateType === 'relay';
+    const lines = [
+      `Video   ${v && v.frameWidth ? `${v.frameWidth}×${v.frameHeight}` : '–'} @ ${v && v.framesPerSecond ? Math.round(v.framesPerSecond) : 0} fps  ${codec(v)}`,
+      `Audio   ${a ? codec(a) : 'none'}`,
+      `Bitrate ${mbps.toFixed(2)} Mbps`,
+      `Ping    ${pair && pair.currentRoundTripTime != null ? Math.round(pair.currentRoundTripTime * 1000) + ' ms' : '–'}`,
+      `Lost    ${v ? v.packetsLost || 0 : 0} packets · dropped ${v ? v.framesDropped || 0 : 0} frames`,
+      `Route   ${pair ? (relay ? 'relayed (TURN)' : 'direct peer-to-peer') : '–'}`,
+    ];
+    $('stats').textContent = lines.join('\n');
+  }
+  function toggleStats() {
+    if (statsTimer) { stopStats(); return; }
+    $('stats').classList.remove('hidden');
+    $('statsBtn').classList.add('active');
+    lastIn = null;
+    pollViewerStats();
+    statsTimer = setInterval(pollViewerStats, 1000);
+  }
+  $('statsBtn').addEventListener('click', toggleStats);
+
+  // Chat button: inline box in fullscreen, sidebar otherwise
+  function openChat() {
+    if (document.fullscreenElement === player) {
+      $('fsChatForm').classList.remove('hidden');
+      $('fsChatInput').focus();
+    } else {
+      if (document.body.classList.contains('theater')) $('chat').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      $('chatInput').focus();
+    }
+  }
+  $('chatBtn').addEventListener('click', openChat);
+  $('fsChatForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = $('fsChatInput');
+    const text = input.value.trim().slice(0, 500);
+    input.value = '';
+    if (text) viewer.sendChat(text);
+    else $('fsChatForm').classList.add('hidden');
+  });
+  $('fsChatInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); $('fsChatForm').classList.add('hidden'); player.focus(); }
+  });
+
+  // In fullscreen, float friends' camera tiles over the video
+  document.addEventListener('fullscreenchange', () => {
+    const tiles = $('tiles');
+    const fs = document.fullscreenElement === player;
+    if (fs && tiles.parentElement !== player.querySelector('.stage')) {
+      player.querySelector('.stage').appendChild(tiles);
+      tiles.classList.add('fs-tiles');
+    } else if (!fs && tiles.classList.contains('fs-tiles')) {
+      $('talk').insertBefore(tiles, $('talkMsg'));
+      tiles.classList.remove('fs-tiles');
+      $('fsChatForm').classList.add('hidden');
+      $('fsFeed').innerHTML = '';
+    }
+    for (const v of tiles.querySelectorAll('video')) v.play().catch(() => {});
+    $('fsBtn').classList.toggle('active', fs);
+  });
+
+  $('keysBtn').addEventListener('click', () => $('keysDialog').showModal());
+
   document.addEventListener('keydown', (e) => {
-    if (role !== 'viewer' || e.target.closest('input, textarea')) return;
-    if (e.key === 'f' || e.key === 'F') toggleFullscreen();
-    else if (e.key === 'm' || e.key === 'M') setMuted(!video.muted);
+    if (!role || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input, textarea, select') || $('keysDialog').open) return;
+    const k = e.key;
+    if (k >= '1' && k <= '6') { sendReaction(REACTIONS[+k - 1]); return; }
+    if (role !== 'viewer') return;
+    const lower = k.toLowerCase();
+    if (lower === 'f') toggleFullscreen();
+    else if (lower === 'm') setMuted(!video.muted);
+    else if (lower === 't') setTheater(!document.body.classList.contains('theater'));
+    else if (lower === 'p') $('pipBtn').click();
+    else if (lower === 'z') $('fitBtn').click();
+    else if (lower === 's') screenshot();
+    else if (lower === 'i') toggleStats();
+    else if (lower === 'c') { e.preventDefault(); openChat(); }
+    else if (k === '?') $('keysDialog').showModal();
+    else if (k === 'ArrowUp' || k === 'ArrowDown') {
+      e.preventDefault();
+      const vol = Math.min(1, Math.max(0, video.volume + (k === 'ArrowUp' ? 0.05 : -0.05)));
+      video.volume = vol; $('volume').value = vol;
+      if (vol > 0 && video.muted) setMuted(false);
+      toast(`Volume ${Math.round(vol * 100)}%`);
+    }
   });
 
   // ---------- Landing / navigation ----------
@@ -1649,6 +2063,9 @@
 
   $('stopBtn').addEventListener('click', () => host.onStopped(false));
   $('switchBtn').addEventListener('click', () => host.switchSource());
+  $('hideBtn').addEventListener('click', () => host.setHidden(!host.hidden));
+  $('quality').value = qualityKey;
+  $('quality').addEventListener('change', (e) => host.setQuality(e.target.value));
   $('resumeBtn').addEventListener('click', () => host.resume());
   $('endBtn').addEventListener('click', () => host.end());
   $('leaveBtn').addEventListener('click', () => viewer.leave());
