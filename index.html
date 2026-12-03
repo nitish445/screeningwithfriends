@@ -169,7 +169,25 @@
   .player:-webkit-full-screen .controls { position: absolute; left: 0; right: 0; bottom: 0; }
 
   /* Chat */
-  .chat { display: flex; flex-direction: column; height: min(70vh, 640px); padding: 0; overflow: hidden; }
+  .chat { display: flex; flex-direction: column; height: min(60vh, 560px); padding: 0; overflow: hidden; }
+
+  /* Mic / camera */
+  .talk { padding: 0; }
+  .talk-head { padding: 10px 12px 10px 14px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--border); }
+  .talk-head b { flex: 1; }
+  .btn.on { background: rgba(46,204,113,.15); border-color: rgba(46,204,113,.55); color: #b9f5d0; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; padding: 10px; }
+  .tiles-empty { grid-column: 1 / -1; color: var(--muted); font-size: 13px; text-align: center; padding: 6px; }
+  .tile { position: relative; aspect-ratio: 4/3; background: #0a0b0f; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  .tile video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .tile.self video { transform: scaleX(-1); }
+  .tile .avatar { position: absolute; inset: 0; display: grid; place-items: center; }
+  .tile .avatar span { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; font-size: 22px; font-weight: 700; background: linear-gradient(135deg, var(--accent), var(--accent-2)); }
+  .tile .name { position: absolute; left: 6px; bottom: 6px; right: 6px; font-size: 12px; background: rgba(0,0,0,.6); padding: 2px 7px; border-radius: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: fit-content; max-width: calc(100% - 12px); }
+  .tile .hear { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); font-size: 11px; background: var(--accent); padding: 2px 8px; border-radius: 6px; display: none; white-space: nowrap; }
+  .tile.needs-sound .hear { display: block; }
+  .tile.speaking { border-color: var(--ok); box-shadow: 0 0 0 2px rgba(46,204,113,.5); }
+  #talkMsg .msg { margin: 0 10px 10px; }
   .chat-head { padding: 12px 14px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 8px; }
   .chat-head b { flex: 1; }
   .chat-name { display: flex; gap: 6px; align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--border); font-size: 13px; color: var(--muted); }
@@ -196,6 +214,7 @@
   @media (max-width: 900px) {
     .room { grid-template-columns: 1fr; }
     .chat { height: 420px; }
+    .tiles { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
   }
   @media (max-width: 560px) {
     main { padding: 12px; }
@@ -254,6 +273,7 @@
         <li>Viewers can watch on any modern browser, including phones. Sharing needs a desktop browser.</li>
         <li>Video goes directly between browsers (WebRTC). The host uploads one copy of the stream per viewer, so a good upload connection helps when several people are watching.</li>
         <li>Viewers start muted because browsers block autoplay with sound. Click <b>“Click to enable sound”</b>.</li>
+        <li><b>Mic &amp; camera:</b> anyone in the room can turn on their mic or camera to talk. Use <b>headphones</b> so the movie and voices don't echo back through your microphone.</li>
       </ul>
     </details>
   </section>
@@ -350,6 +370,17 @@
     </div>
   </section>
 
+  <!-- Mic / camera (moved into whichever slot is active) -->
+  <div class="card talk hidden" id="talk">
+    <div class="talk-head">
+      <b>🎙️ Friends</b>
+      <button class="btn small" id="micBtn" title="Turn your microphone on/off">🎤 Mic</button>
+      <button class="btn small" id="camBtn" title="Turn your camera on/off">📷 Camera</button>
+    </div>
+    <div class="tiles" id="tiles"><div class="tiles-empty" id="tilesEmpty">Turn on your mic or camera to talk with everyone in the room. Headphones prevent echo.</div></div>
+    <div id="talkMsg"></div>
+  </div>
+
   <!-- Chat (moved into whichever slot is active) -->
   <div class="card chat hidden" id="chat">
     <div class="chat-head"><b>💬 Chat</b><span class="label" id="chatPeers"></span></div>
@@ -383,7 +414,7 @@
 
   const DISPLAY_OPTIONS = {
     video: { frameRate: 30, width: 1920, height: 1080 },
-    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, restrictOwnAudio: true, suppressLocalAudioPlayback: false },
     systemAudio: 'include',
     selfBrowserSurface: 'exclude',
   };
@@ -397,10 +428,11 @@
 
   function show(section) {
     for (const id of ['landing', 'host', 'viewer']) $(id).classList.toggle('hidden', id !== section);
-    const chat = $('chat');
-    if (section === 'host') { $('hostChatSlot').appendChild(chat); chat.classList.remove('hidden'); }
-    else if (section === 'viewer') { $('viewerChatSlot').appendChild(chat); chat.classList.remove('hidden'); }
-    else chat.classList.add('hidden');
+    for (const card of [$('talk'), $('chat')]) {
+      if (section === 'host') { $('hostChatSlot').appendChild(card); card.classList.remove('hidden'); }
+      else if (section === 'viewer') { $('viewerChatSlot').appendChild(card); card.classList.remove('hidden'); }
+      else card.classList.add('hidden');
+    }
   }
 
   function setStatus(level, text) {
@@ -466,6 +498,7 @@
   nickInput.addEventListener('change', () => {
     localStorage.setItem('swf-nick', nickInput.value.trim());
     if (role === 'viewer') viewer.sendHello();
+    else if (role === 'host') host.updateViewers();
   });
 
   // SDP tweak: stereo, high-bitrate Opus
@@ -567,6 +600,308 @@
   });
 
   // =====================================================================
+  //                 MIC & CAMERA (mesh between everyone)
+  // =====================================================================
+  // Every participant who turns on mic/camera calls every other participant
+  // directly. The host keeps the roster and relays it over data connections.
+  const MIC_CONSTRAINTS = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+  const CAM_CONSTRAINTS = { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 24, max: 30 }, facingMode: 'user' };
+  const CAM_BITRATE = 500_000; // keep most of the upload for the screen share
+
+  function mediaErrorText(err, wantCam) {
+    const dev = wantCam ? 'camera' : 'microphone';
+    switch (err && err.name) {
+      case 'NotAllowedError':
+      case 'PermissionDeniedError':
+        return `Permission to use your ${dev} was denied. Allow it from the icon in the address bar, then try again.`;
+      case 'NotFoundError':
+      case 'OverconstrainedError': return `No ${dev} was found on this device.`;
+      case 'NotReadableError': return `Your ${dev} is being used by another app (or blocked by the OS). Close the other app and try again.`;
+      default: return `Could not start your ${dev}: ` + ((err && err.message) || err);
+    }
+  }
+
+  const talk = {
+    local: null,
+    mic: false,
+    cam: false,
+    out: new Map(),    // peerId -> outgoing call carrying my mic/cam
+    tiles: new Map(),  // peerId | 'self' -> { el, video, call, meter }
+    roster: new Map(), // peerId -> { id, name, host, mic, cam, gen }
+    audioCtx: null,
+    busy: false,
+
+    peer() { return role === 'host' ? host.peer : role === 'viewer' ? viewer.peer : null; },
+    myId() { const p = this.peer(); return p && p.id; },
+
+    async toggle(kind) {
+      if (this.busy) return;
+      this.busy = true;
+      try { await this.set(kind === 'mic' ? !this.mic : this.mic, kind === 'cam' ? !this.cam : this.cam); }
+      finally { this.busy = false; }
+    },
+
+    async set(mic, cam) {
+      message('talkMsg', '', '');
+      if (mic || cam) {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          message('talkMsg', 'err', window.isSecureContext ? 'Mic and camera are not supported in this browser.' : 'Mic and camera need HTTPS.');
+          return;
+        }
+        const hasA = !!(this.local && this.local.getAudioTracks().length);
+        const hasV = !!(this.local && this.local.getVideoTracks().length);
+        if (!this.local || cam !== hasV || (mic && !hasA)) {
+          let s;
+          try {
+            s = await navigator.mediaDevices.getUserMedia({ audio: mic ? MIC_CONSTRAINTS : false, video: cam ? CAM_CONSTRAINTS : false });
+          } catch (err) {
+            message('talkMsg', 'err', mediaErrorText(err, cam && (!this.cam || !mic)));
+            return;
+          }
+          this.stopLocal();
+          this.local = s;
+          const v = s.getVideoTracks()[0];
+          if (v && 'contentHint' in v) v.contentHint = 'motion';
+          const a = s.getAudioTracks()[0];
+          if (a && 'contentHint' in a) a.contentHint = 'speech';
+          this.mic = mic; this.cam = cam;
+          this.callAll();
+        } else {
+          // Only the mic changed and we already have an audio track: just (un)mute it
+          for (const t of this.local.getAudioTracks()) t.enabled = mic;
+        }
+      } else {
+        this.stopLocal();
+      }
+      this.mic = mic; this.cam = cam;
+      this.renderSelf();
+      this.updateButtons();
+      this.announce();
+    },
+
+    stopLocal() {
+      if (this.local) for (const t of this.local.getTracks()) t.stop();
+      this.local = null;
+      for (const c of this.out.values()) { try { c.close(); } catch {} }
+      this.out.clear();
+    },
+
+    callAll() {
+      const me = this.myId();
+      for (const id of this.roster.keys()) if (id !== me) this.callPeer(id);
+    },
+
+    callPeer(id) {
+      const p = this.peer();
+      if (!p || p.destroyed || !this.local) return;
+      const old = this.out.get(id);
+      if (old) { this.out.delete(id); try { old.close(); } catch {} }
+      const call = p.call(id, this.local, { metadata: { kind: 'cam' } });
+      if (!call) return;
+      this.out.set(id, call);
+      whenConnected(call.peerConnection, async () => {
+        for (const sender of call.peerConnection.getSenders()) {
+          if (!sender.track || sender.track.kind !== 'video') continue;
+          try {
+            const prm = sender.getParameters();
+            if (!prm.encodings || !prm.encodings.length) prm.encodings = [{}];
+            prm.encodings[0].maxBitrate = CAM_BITRATE;
+            await sender.setParameters(prm);
+          } catch {}
+        }
+      });
+      call.on('close', () => { if (this.out.get(id) === call) this.out.delete(id); });
+      call.on('error', (e) => console.warn('cam call error', e));
+    },
+
+    // Tell the room whether my mic/cam is on
+    announce() {
+      if (role === 'host') host.updateViewers();
+      else if (role === 'viewer' && viewer.conn && viewer.conn.open) viewer.conn.send({ type: 'media', mic: this.mic, cam: this.cam });
+    },
+
+    onIncoming(call) {
+      if (!this.roster.has(call.peer)) { try { call.close(); } catch {} return; }
+      const id = call.peer;
+      call.answer();
+      const tile = this.ensureTile(id);
+      if (tile.call && tile.call !== call) { const old = tile.call; tile.call = null; try { old.close(); } catch {} }
+      tile.call = call;
+      call.on('stream', (stream) => {
+        if (tile.call !== call) return;
+        this.attach(tile, stream, false);
+      });
+      call.on('close', () => { if (tile.call === call) this.removeTile(id); });
+      const pc = call.peerConnection;
+      if (pc) pc.addEventListener('connectionstatechange', () => {
+        if (tile.call === call && (pc.connectionState === 'failed' || pc.connectionState === 'closed')) this.removeTile(id);
+      });
+    },
+
+    onRoster(list) {
+      const me = this.myId();
+      const seen = new Set();
+      for (const e of list) {
+        seen.add(e.id);
+        const old = this.roster.get(e.id);
+        this.roster.set(e.id, e);
+        if (e.id === me) continue;
+        // Call newcomers (and people who reconnected) if my mic/cam is on
+        if (this.local && (!old || old.gen !== e.gen)) this.callPeer(e.id);
+        if (!e.mic && !e.cam) this.removeTile(e.id);
+        else this.updateTile(e.id);
+      }
+      for (const id of [...this.roster.keys()]) {
+        if (seen.has(id)) continue;
+        this.roster.delete(id);
+        this.removeTile(id);
+        const c = this.out.get(id);
+        if (c) { this.out.delete(id); try { c.close(); } catch {} }
+      }
+    },
+
+    ensureTile(id) {
+      let t = this.tiles.get(id);
+      if (t) return t;
+      const el = document.createElement('div');
+      el.className = 'tile' + (id === 'self' ? ' self' : '');
+      const video = document.createElement('video');
+      video.autoplay = true; video.playsInline = true;
+      if (id === 'self') video.muted = true;
+      const avatar = document.createElement('div');
+      avatar.className = 'avatar';
+      avatar.appendChild(document.createElement('span'));
+      const name = document.createElement('div');
+      name.className = 'name';
+      const hear = document.createElement('div');
+      hear.className = 'hear';
+      hear.textContent = '🔇 Click to hear';
+      el.append(video, avatar, name, hear);
+      if (id === 'self') $('tiles').prepend(el); else $('tiles').appendChild(el);
+      t = { el, video, avatar, name, call: null, meter: null };
+      this.tiles.set(id, t);
+      this.updateTile(id);
+      this.updateEmpty();
+      return t;
+    },
+
+    updateTile(id) {
+      const t = this.tiles.get(id);
+      if (!t) return;
+      let label, mic, cam;
+      if (id === 'self') { label = 'You'; mic = this.mic; cam = this.cam; }
+      else {
+        const e = this.roster.get(id) || {};
+        label = (e.name || 'Guest') + (e.host ? ' (host)' : '');
+        mic = e.mic; cam = e.cam;
+      }
+      t.name.textContent = (mic ? '🎤 ' : '🔇 ') + label;
+      t.avatar.firstChild.textContent = (label[0] || '?').toUpperCase();
+      t.avatar.classList.toggle('hidden', !!cam);
+      t.video.style.visibility = cam ? 'visible' : 'hidden';
+    },
+
+    attach(tile, stream, isSelf) {
+      tile.video.srcObject = stream;
+      if (!isSelf) {
+        tile.video.muted = false;
+        tile.video.play().catch(() => {
+          // Autoplay with sound blocked: play muted until the next click anywhere
+          tile.video.muted = true;
+          tile.video.play().catch(() => {});
+          tile.el.classList.add('needs-sound');
+        });
+      } else tile.video.play().catch(() => {});
+      this.meter(tile, stream);
+    },
+
+    // Green border while someone is talking
+    meter(tile, stream) {
+      if (tile.meter) { clearInterval(tile.meter.timer); try { tile.meter.src.disconnect(); } catch {} tile.meter = null; }
+      if (!stream.getAudioTracks().length) return;
+      try {
+        if (!this.audioCtx) this.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const ctx = this.audioCtx;
+        const src = ctx.createMediaStreamSource(stream);
+        const an = ctx.createAnalyser();
+        an.fftSize = 512;
+        src.connect(an);
+        const buf = new Uint8Array(an.fftSize);
+        const timer = setInterval(() => {
+          an.getByteTimeDomainData(buf);
+          let peak = 0;
+          for (let i = 0; i < buf.length; i++) peak = Math.max(peak, Math.abs(buf[i] - 128));
+          const id = [...this.tiles].find(([, t]) => t === tile)?.[0];
+          const on = id === 'self' ? this.mic : (this.roster.get(id) || {}).mic;
+          tile.el.classList.toggle('speaking', !!on && peak > 12);
+        }, 150);
+        tile.meter = { timer, src };
+      } catch {}
+    },
+
+    unlockAudio() {
+      if (this.audioCtx && this.audioCtx.state === 'suspended') this.audioCtx.resume().catch(() => {});
+      for (const t of this.tiles.values()) {
+        if (!t.el.classList.contains('needs-sound')) continue;
+        t.video.muted = false;
+        t.video.play().then(() => t.el.classList.remove('needs-sound')).catch(() => { t.video.muted = true; });
+      }
+    },
+
+    removeTile(id) {
+      const t = this.tiles.get(id);
+      if (!t) return;
+      this.tiles.delete(id);
+      if (t.call) { const c = t.call; t.call = null; try { c.close(); } catch {} }
+      if (t.meter) { clearInterval(t.meter.timer); try { t.meter.src.disconnect(); } catch {} }
+      t.video.srcObject = null;
+      t.el.remove();
+      this.updateEmpty();
+    },
+
+    renderSelf() {
+      if (!this.local) { this.removeTile('self'); return; }
+      const t = this.ensureTile('self');
+      if (t.video.srcObject !== this.local) this.attach(t, this.local, true);
+      this.updateTile('self');
+    },
+
+    updateEmpty() {
+      $('tilesEmpty').classList.toggle('hidden', this.tiles.size > 0);
+    },
+
+    updateButtons() {
+      const mb = $('micBtn'), cb = $('camBtn');
+      mb.classList.toggle('on', this.mic);
+      cb.classList.toggle('on', this.cam);
+      mb.textContent = this.mic ? '🎤 Mic on' : '🎤 Mic';
+      cb.textContent = this.cam ? '📷 Camera on' : '📷 Camera';
+    },
+
+    // Drop everything from other people (e.g. lost connection to the host)
+    clearRemote() {
+      for (const id of [...this.tiles.keys()]) if (id !== 'self') this.removeTile(id);
+      for (const c of this.out.values()) { try { c.close(); } catch {} }
+      this.out.clear();
+      this.roster.clear();
+    },
+
+    reset() {
+      this.clearRemote();
+      this.stopLocal();
+      this.mic = this.cam = false;
+      this.renderSelf();
+      this.updateButtons();
+      message('talkMsg', '', '');
+    },
+  };
+
+  $('micBtn').addEventListener('click', () => talk.toggle('mic'));
+  $('camBtn').addEventListener('click', () => talk.toggle('cam'));
+  document.addEventListener('click', () => talk.unlockAudio(), true);
+  document.addEventListener('keydown', () => talk.unlockAudio(), true);
+
+  // =====================================================================
   //                               HOST
   // =====================================================================
   const host = {
@@ -578,6 +913,7 @@
     heartbeat: null,
     silentCtx: null,
     ending: false,
+    gen: 0,
 
     async getStream() {
       let s;
@@ -652,11 +988,16 @@
         $('roomCode').textContent = code;
         $('shareLink').value = roomLink(code);
         setStatus('ok', 'Live · room open');
+        this.updateViewers();
         addChat({ sys: true, text: `Room ${code} created. Share the link to invite viewers.` });
         this.startHeartbeat();
       });
 
       peer.on('connection', (conn) => this.onViewerConnection(conn));
+      peer.on('call', (call) => {
+        if (call.metadata && call.metadata.kind === 'cam' && this.viewers.has(call.peer)) talk.onIncoming(call);
+        else try { call.close(); } catch {}
+      });
 
       peer.on('disconnected', () => {
         if (this.ending || peer.destroyed) return;
@@ -782,6 +1123,7 @@
     },
 
     end() {
+      talk.reset();
       this.ending = true;
       this.broadcast({ type: 'bye' });
       clearInterval(this.heartbeat);
@@ -806,7 +1148,7 @@
         const prev = this.viewers.get(conn.peer);
         if (prev) { try { prev.call && prev.call.close(); prev.conn.close(); } catch {} }
         const name = ((conn.metadata && conn.metadata.name) || 'Guest').toString().slice(0, 24);
-        const v = { conn, call: null, name, lastSeen: Date.now() };
+        const v = { conn, call: null, name, lastSeen: Date.now(), mic: false, cam: false, gen: ++this.gen };
         this.viewers.set(conn.peer, v);
         if (!prev) addChat({ sys: true, text: `${name} joined.` });
         this.updateViewers();
@@ -837,6 +1179,10 @@
           this.broadcast(out, conn.peer);
           break;
         }
+        case 'media':
+          v.mic = !!msg.mic; v.cam = !!msg.cam;
+          this.updateViewers();
+          break;
         case 'resend': // viewer didn't get media, call again
           if (this.stream) this.callViewer(conn.peer);
           break;
@@ -847,7 +1193,7 @@
       const v = this.viewers.get(id);
       if (!v || !this.stream || !this.peer) return;
       if (v.call) { const old = v.call; v.call = null; try { old.close(); } catch {} }
-      const call = this.peer.call(id, this.stream, { sdpTransform });
+      const call = this.peer.call(id, this.stream, { sdpTransform, metadata: { kind: 'screen' } });
       if (!call) return;
       v.call = call;
       whenConnected(call.peerConnection, () => tuneSenders(call.peerConnection));
@@ -888,10 +1234,15 @@
       for (const v of this.viewers.values()) {
         const p = document.createElement('span');
         p.className = 'pill';
-        p.textContent = v.name;
+        p.textContent = v.name + (v.mic ? ' 🎤' : '') + (v.cam ? ' 📷' : '');
         list.appendChild(p);
       }
       this.broadcast({ type: 'count', n });
+      if (!this.peer || !this.peer.id) return;
+      const roster = [{ id: this.peer.id, name: getNick('Host'), host: true, mic: talk.mic, cam: talk.cam, gen: 0 }];
+      for (const [id, v] of this.viewers) roster.push({ id, name: v.name, mic: v.mic, cam: v.cam, gen: v.gen });
+      this.broadcast({ type: 'roster', list: roster });
+      talk.onRoster(roster);
     },
 
     startHeartbeat() {
@@ -961,6 +1312,8 @@
         if (this.peer !== peer || !this.active) return;
         console.warn('viewer peer error', err.type, err);
         if (err.type === 'peer-unavailable') {
+          // A friend we tried to call for mic/camera has gone: not a room problem
+          if (!String(err.message || '').includes(ID_PREFIX + this.code)) return;
           if (this.everConnected) {
             this.waiting('The host left', 'Waiting for the host to come back… This page reconnects automatically.', true, true);
             setStatus('warn', 'Host offline · retrying');
@@ -1004,6 +1357,7 @@
         message('viewerMsg', '', '');
         setStatus('ok', 'Connected');
         addChat({ sys: true, text: wasConnected ? 'Reconnected to the room.' : `Joined room ${this.code}.` });
+        if (talk.mic || talk.cam) talk.announce();
         if (!this.hasVideo()) this.waiting('Connected', 'Waiting for the host\'s video…', true);
         // If no media arrives, ask the host to call again
         clearTimeout(this.mediaTimer);
@@ -1021,6 +1375,7 @@
     },
 
     onLost(title) {
+      talk.clearRemote();
       this.closeConn();
       this.closeCall();
       this.waiting(title, 'Reconnecting automatically…', true, true);
@@ -1057,6 +1412,7 @@
         case 'info': this.setAudioInfo(msg.hasAudio); this.hostLive = true; break;
         case 'ping': conn.send({ type: 'pong' }); if (msg.n != null) this.setCount(msg.n); break;
         case 'count': this.setCount(msg.n); break;
+        case 'roster': if (Array.isArray(msg.list)) talk.onRoster(msg.list.slice(0, 64)); break;
         case 'chat': addChat({ name: String(msg.name || 'Guest').slice(0, 24), text: String(msg.text || '').slice(0, 500), ts: msg.ts, host: !!msg.host }); break;
         case 'stopped':
           this.hostLive = false;
@@ -1065,6 +1421,7 @@
           setStatus('ok', 'Connected · paused');
           break;
         case 'bye':
+          talk.clearRemote();
           this.closeCall();
           this.closeConn();
           this.waiting('The host ended the room', 'Sharing has finished. If the host starts again with the same link, this page reconnects.', false, true);
@@ -1089,6 +1446,8 @@
 
     onCall(call) {
       if (!this.active) { call.close(); return; }
+      if (call.metadata && call.metadata.kind === 'cam') { talk.onIncoming(call); return; }
+      if (call.peer !== ID_PREFIX + this.code) { call.close(); return; }
       this.closeCall();
       this.call = call;
       this.hostLive = true;
@@ -1160,6 +1519,7 @@
     },
 
     leave() {
+      talk.reset();
       this.active = false;
       clearTimeout(this.retryTimer);
       clearTimeout(this.mediaTimer);
