@@ -104,6 +104,10 @@
   .msg { margin-top: 14px; padding: 10px 14px; border-radius: 10px; font-size: 14px; text-align: left; }
   .msg.err { background: rgba(255,93,93,.1); border: 1px solid rgba(255,93,93,.35); color: #ffc2c2; }
   .msg.warn { background: rgba(245,176,65,.1); border: 1px solid rgba(245,176,65,.35); color: #ffe0a8; }
+  .msg .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .msg ol { margin: 6px 0 0; padding-left: 20px; }
+  .audio-tip { color: var(--muted); font-size: 13px; margin: 16px 0 0; }
+  .audio-tip b { color: var(--text); }
   .msg.info { background: rgba(91,140,255,.1); border: 1px solid rgba(91,140,255,.35); color: #cddcff; }
 
   details.help { margin-top: 36px; text-align: left; }
@@ -307,6 +311,8 @@
       </button>
     </div>
 
+    <p class="audio-tip">🔊 <b>To share sound:</b> in the picker choose a <b>Tab</b> (or <b>Entire screen</b> on Windows) and keep <b>“Share audio”</b> switched on. Sharing a single app window never includes sound.</p>
+
     <form id="joinBox" class="hidden" autocomplete="off">
       <input type="text" id="joinCode" placeholder="ROOM CODE" maxlength="12" aria-label="Room code">
       <button class="btn primary" type="submit">Join</button>
@@ -317,6 +323,7 @@
     <details class="help" id="help">
       <summary>Help &amp; tips</summary>
       <ul>
+        <li><b>No audio option in the picker?</b> Audio is only offered for <b>tabs</b> (all desktop systems) and the <b>entire screen</b> (Windows and ChromeOS only). <b>A single app window never includes audio.</b> Firefox and Safari can't share audio at all. As a fallback, route your computer's sound into a virtual audio device (Windows: “Stereo Mix” or the free VB-CABLE; macOS: the free BlackHole) and use <b>“Add audio from a device”</b>.</li>
         <li><b>Audio sharing works best in Chrome or Edge on desktop.</b> When the picker opens, tick <b>“Share audio”</b> (or “Share tab audio” / “Share system audio”). Safari and Firefox have limited system-audio support.</li>
         <li><b>DRM-protected sites</b> such as Netflix, Prime Video and Hotstar show a <b>black screen</b> when captured. That's enforced by the browser and can't be bypassed.</li>
         <li>This page <b>must be served over HTTPS</b> (GitHub Pages, Vercel and Netlify all are). Screen capture is blocked on plain HTTP.</li>
@@ -383,6 +390,10 @@
                   <option value="1440p60">1440p · 60 fps (fast upload only)</option>
                 </select>
               </label>
+              <div class="field" style="flex-wrap:wrap">
+                <button class="btn small" id="deviceAudioBtn" title="Send sound from an audio input, e.g. Stereo Mix, VB-CABLE or BlackHole">🎚 Add audio from a device</button>
+                <select id="deviceAudioSel" class="hidden" aria-label="Audio device"></select>
+              </div>
               <div class="host-stats" id="hostStats"></div>
               <div class="reactions" id="hostReactions" title="Send a reaction (keys 1–6)"></div>
             </div>
@@ -1102,16 +1113,112 @@
         if (!this.silentCtx) this.silentCtx = new (window.AudioContext || window.webkitAudioContext)();
         const dst = this.silentCtx.createMediaStreamDestination();
         const t = dst.stream.getAudioTracks()[0];
-        t._silent = true;
+        t._generated = true;
         return t;
       } catch { return null; }
     },
 
     buildOutgoing(captured) {
       const v = captured.getVideoTracks()[0];
-      const a = captured.getAudioTracks()[0] || this.silentTrack();
-      this.hasAudio = captured.getAudioTracks().length > 0;
+      const a = this.makeAudioTrack(captured);
       return new MediaStream([v, a].filter(Boolean));
+    },
+
+    // Outgoing audio = screen audio, device audio, both mixed, or silence
+    makeAudioTrack(captured = this.captured) {
+      const screenA = captured && captured.getAudioTracks()[0];
+      const dev = this.deviceTrack && this.deviceTrack.readyState === 'live' ? this.deviceTrack : null;
+      this.screenHasAudio = !!screenA;
+      this.hasAudio = !!(screenA || dev);
+      this.teardownMix();
+      if (screenA && dev) {
+        try {
+          if (!this.silentCtx) this.silentCtx = new (window.AudioContext || window.webkitAudioContext)();
+          const ctx = this.silentCtx;
+          ctx.resume().catch(() => {});
+          const dest = ctx.createMediaStreamDestination();
+          const srcs = [screenA, dev].map((t) => { const n = ctx.createMediaStreamSource(new MediaStream([t])); n.connect(dest); return n; });
+          const t = dest.stream.getAudioTracks()[0];
+          t._generated = true;
+          if ('contentHint' in t) t.contentHint = 'music';
+          this.mix = { srcs };
+          return t;
+        } catch (e) { console.warn('mix failed', e); return screenA; }
+      }
+      return screenA || dev || this.silentTrack();
+    },
+
+    teardownMix() {
+      if (!this.mix) return;
+      for (const n of this.mix.srcs) { try { n.disconnect(); } catch {} }
+      this.mix = null;
+    },
+
+    // Swap the outgoing audio on every connection without reconnecting
+    async applyAudio() {
+      if (!this.stream) { this.updateAudioWarning(); return; }
+      const oldA = this.stream.getAudioTracks()[0];
+      const t = this.makeAudioTrack();
+      if (oldA) this.stream.removeTrack(oldA);
+      if (t) this.stream.addTrack(t);
+      for (const [id, v] of this.viewers) {
+        const pc = v.call && v.call.peerConnection;
+        if (!pc) continue;
+        const as = pc.getSenders().find((x) => x.track && x.track.kind === 'audio');
+        try { if (as) await as.replaceTrack(t); else this.callViewer(id); }
+        catch { this.callViewer(id); }
+      }
+      if (oldA && oldA._generated && oldA !== t) oldA.stop();
+      this.broadcast({ type: 'info', hasAudio: this.hasAudio, hidden: !!this.hidden });
+      this.updateAudioWarning();
+    },
+
+    async useDevice(deviceId) {
+      let s;
+      try {
+        s = await navigator.mediaDevices.getUserMedia({ audio: {
+          deviceId: deviceId ? { exact: deviceId } : undefined,
+          echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 },
+        } });
+      } catch (err) { message('hostMsg', 'err', mediaErrorText(err, false)); return; }
+      const old = this.deviceTrack;
+      const t = s.getAudioTracks()[0];
+      if ('contentHint' in t) t.contentHint = 'music';
+      t.onended = () => { if (this.deviceTrack === t) this.removeDevice(); };
+      this.deviceTrack = t;
+      await this.applyAudio();
+      if (old) { old.onended = null; old.stop(); }
+      await this.fillDeviceList();
+      const label = t.label || 'audio device';
+      const loop = /stereo mix|cable|blackhole|loopback|soundflower|virtual|monitor|what u hear|wave out/i.test(label);
+      toast(loop ? `Sending audio from ${label}` : `Sending audio from ${label}. If that's a microphone, viewers will hear your room.`);
+    },
+
+    async fillDeviceList() {
+      const sel = $('deviceAudioSel');
+      const current = this.deviceTrack && this.deviceTrack.getSettings().deviceId;
+      let devices = [];
+      try { devices = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput'); } catch {}
+      sel.innerHTML = '';
+      devices.forEach((d, i) => {
+        const o = document.createElement('option');
+        o.value = d.deviceId;
+        const loop = /stereo mix|cable|blackhole|loopback|soundflower|virtual|monitor|what u hear|wave out/i.test(d.label);
+        o.textContent = (d.label || `Audio input ${i + 1}`) + (loop ? '  (system sound)' : '');
+        if (d.deviceId === current) o.selected = true;
+        sel.appendChild(o);
+      });
+      sel.classList.toggle('hidden', !this.deviceTrack || devices.length < 2);
+      $('deviceAudioBtn').textContent = this.deviceTrack ? '✖ Remove device audio' : '🎚 Add audio from a device';
+      $('deviceAudioBtn').classList.toggle('active', !!this.deviceTrack);
+    },
+
+    async removeDevice() {
+      const t = this.deviceTrack;
+      this.deviceTrack = null;
+      if (t) { t.onended = null; t.stop(); }
+      await this.applyAudio();
+      this.fillDeviceList();
     },
 
     async start() {
@@ -1208,7 +1315,6 @@
       const settings = v ? v.getSettings() : {};
       const surface = { monitor: 'Entire screen', window: 'Window', browser: 'Browser tab' }[settings.displaySurface] || 'Screen';
       $('previewTag').textContent = `${surface}${settings.width ? ` · ${settings.width}×${settings.height}` : ''}`;
-      $('trackInfo').textContent = this.hasAudio ? '🔊 Sharing video + audio' : '🔇 Sharing video only (no audio)';
       this.updateAudioWarning();
       this.updateHideUi();
     },
@@ -1286,9 +1392,61 @@
 
     updateAudioWarning() {
       if (!this.captured) { message('hostMsg', '', ''); return; }
-      if (!this.hasAudio) {
-        message('hostMsg', 'warn', "⚠️ No audio is being shared. Tick 'Share audio' in the picker; Chrome/Edge work best. Use \"Switch source\" to pick again with audio on.");
-      } else message('hostMsg', '', '');
+      const dev = !!(this.deviceTrack && this.deviceTrack.readyState === 'live');
+      $('trackInfo').textContent = !this.hasAudio ? '🔇 Sharing video only (no audio)'
+        : this.screenHasAudio && dev ? '🔊 Sharing video + audio (screen + device, mixed)'
+        : dev ? '🔊 Sharing video + audio (from device)'
+        : '🔊 Sharing video + audio';
+      if (this.hasAudio) { message('hostMsg', '', ''); return; }
+
+      const ua = navigator.userAgent;
+      const v = this.captured.getVideoTracks()[0];
+      const surface = v ? v.getSettings().displaySurface : '';
+      const isFirefox = /firefox|fxios/i.test(ua);
+      const isSafari = /^((?!chrome|chromium|android|edg).)*safari/i.test(ua);
+      const isMac = /Mac/i.test(navigator.platform || ua);
+      const isLinux = /Linux/i.test(ua) && !/Android|CrOS/i.test(ua);
+      const tabName = /Edg\//.test(ua) ? 'Microsoft Edge Tab' : 'Chrome Tab';
+      let why, steps;
+      if (isFirefox || isSafari) {
+        why = `${isFirefox ? 'Firefox' : 'Safari'} can't share audio from a screen, window or tab.`;
+        steps = ['Open this page in Chrome or Edge on a computer and share from there,', 'or use "Add audio from a device" below with a virtual audio device.'];
+      } else if (surface === 'window') {
+        why = "You shared a window. Browsers never include audio when sharing a single app window.";
+        steps = ['Click "Switch source".', `Open the "${tabName}" tab in the picker and pick the tab that's playing.`, 'Keep "Also share tab audio" switched on, then click Share.'];
+      } else if (surface === 'monitor' && (isMac || isLinux)) {
+        why = `On ${isMac ? 'macOS' : 'Linux'}, Chrome and Edge can't capture whole-screen audio, only tab audio.`;
+        steps = ['Click "Switch source".', `Open the "${tabName}" tab in the picker and pick the tab that's playing.`, 'Keep "Also share tab audio" switched on.', isMac ? 'For apps outside the browser, install the free BlackHole driver and use "Add audio from a device".' : 'For apps outside the browser, use a PulseAudio/PipeWire "Monitor" input with "Add audio from a device".'];
+      } else if (surface === 'monitor') {
+        why = 'You shared your entire screen with system audio switched off.';
+        steps = ['Click "Switch source" and pick the screen again.', 'Switch on "Also share system audio" at the bottom-left of the picker, then click Share.'];
+      } else if (surface === 'browser') {
+        why = 'You shared a tab with its audio switched off.';
+        steps = ['Click "Switch source" and pick the tab again.', 'Keep "Also share tab audio" switched on, then click Share.'];
+      } else {
+        why = "The browser didn't provide any audio.";
+        steps = ["Click \"Switch source\" and tick 'Share audio' in the picker; Chrome/Edge work best."];
+      }
+      const box = $('hostMsg');
+      box.innerHTML = '';
+      const d = document.createElement('div');
+      d.className = 'msg warn';
+      const title = document.createElement('div');
+      title.innerHTML = '<b>⚠️ No audio is being shared.</b> ';
+      title.appendChild(document.createTextNode(why));
+      const ol = document.createElement('ol');
+      for (const st of steps) { const li = document.createElement('li'); li.textContent = st; ol.appendChild(li); }
+      const actions = document.createElement('div');
+      actions.className = 'actions';
+      const b1 = document.createElement('button');
+      b1.className = 'btn small primary'; b1.textContent = '🔄 Switch source (pick again with audio)';
+      b1.onclick = () => this.switchSource();
+      const b2 = document.createElement('button');
+      b2.className = 'btn small'; b2.textContent = '🎚 Add audio from a device';
+      b2.onclick = () => this.useDevice();
+      actions.append(b1, b2);
+      d.append(title, ol, actions);
+      box.appendChild(d);
     },
 
     stopTracks(captured) {
@@ -1326,7 +1484,7 @@
         }
       }
       this.stopTracks(old);
-      for (const t of oldOutgoing.getAudioTracks()) if (t._silent) t.stop();
+      for (const t of oldOutgoing.getAudioTracks()) if (t._generated) t.stop();
       this.broadcast({ type: 'info', hasAudio: this.hasAudio, hidden: !!this.hidden });
       toast('Source switched');
     },
@@ -1339,7 +1497,8 @@
       $('hostStats').textContent = '';
       this.hidden = false;
       this.updateHideUi();
-      if (this.stream) for (const t of this.stream.getTracks()) t.stop();
+      this.teardownMix();
+      if (this.stream) for (const t of this.stream.getTracks()) if (t !== this.deviceTrack) t.stop();
       this.captured = null;
       this.stream = null;
       for (const v of this.viewers.values()) { try { v.call && v.call.close(); } catch {} v.call = null; }
@@ -1370,6 +1529,9 @@
 
     end() {
       talk.reset();
+      this.teardownMix();
+      if (this.deviceTrack) { this.deviceTrack.onended = null; this.deviceTrack.stop(); this.deviceTrack = null; }
+      this.fillDeviceList();
       this.ending = true;
       this.broadcast({ type: 'bye' });
       clearInterval(this.heartbeat);
@@ -2064,6 +2226,8 @@
   $('stopBtn').addEventListener('click', () => host.onStopped(false));
   $('switchBtn').addEventListener('click', () => host.switchSource());
   $('hideBtn').addEventListener('click', () => host.setHidden(!host.hidden));
+  $('deviceAudioBtn').addEventListener('click', () => (host.deviceTrack ? host.removeDevice() : host.useDevice()));
+  $('deviceAudioSel').addEventListener('change', (e) => host.useDevice(e.target.value));
   $('quality').value = qualityKey;
   $('quality').addEventListener('change', (e) => host.setQuality(e.target.value));
   $('resumeBtn').addEventListener('click', () => host.resume());
