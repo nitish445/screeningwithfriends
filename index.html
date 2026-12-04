@@ -258,6 +258,14 @@
 
   /* Host extras */
   .preview-wrap.private { outline: 3px solid var(--err); outline-offset: -3px; }
+  .preview-fs { position: absolute; top: 8px; right: 8px; z-index: 6; background: rgba(0,0,0,.7); color: #fff; border: 1px solid rgba(255,255,255,.18); border-radius: 8px; padding: 5px 10px; font-size: 13px; cursor: pointer; }
+  .preview-fs:hover { background: rgba(124,92,255,.8); }
+  .preview-wrap:fullscreen { max-width: none; width: 100vw; height: 100vh; aspect-ratio: auto; border: 0; border-radius: 0; outline-offset: -4px; }
+  .preview-wrap:-webkit-full-screen { max-width: none; width: 100vw; height: 100vh; border: 0; border-radius: 0; }
+  .preview-wrap:fullscreen .tag { top: 16px; left: 16px; font-size: 14px; }
+  .preview-wrap:fullscreen .preview-fs { top: 16px; right: 16px; font-size: 15px; padding: 7px 14px; }
+  .preview-wrap:fullscreen .fs-chat { display: flex; position: absolute; left: 16px; bottom: 24px; width: min(440px, 70vw); flex-direction: column; gap: 6px; z-index: 5; }
+  .preview-wrap:fullscreen .tiles.fs-tiles { top: 60px; }
   select { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 13px; }
   .field { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
   .host-stats { font-size: 12px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
@@ -379,11 +387,13 @@
 
         <div class="card">
           <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start">
-            <div class="preview-wrap" style="flex:1 1 280px">
+            <div class="preview-wrap" id="previewWrap" style="flex:1 1 280px" title="Double-click for fullscreen">
               <video id="preview" autoplay muted playsinline></video>
               <span class="tag" id="previewTag">Preview</span>
               <div class="preview-empty hidden" id="previewEmpty">Not sharing right now.</div>
               <div class="float-layer" id="hostFloat"></div>
+              <div class="fs-chat"><div id="hostFsFeed" style="display:flex;flex-direction:column;gap:6px"></div></div>
+              <button class="preview-fs hidden" id="previewFsBtn" type="button" title="Fullscreen (double-click the preview)">⛶ Fullscreen</button>
             </div>
             <div class="col" style="flex:1 1 200px">
               <div class="host-controls" id="liveControls">
@@ -708,7 +718,7 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { unread = 0; document.title = BASE_TITLE; } });
 
   function fsBubble(name, text) {
-    const feed = $('fsFeed');
+    const feed = $(role === 'host' ? 'hostFsFeed' : 'fsFeed');
     const b = document.createElement('div');
     b.className = 'fs-bubble';
     if (name) { const n = document.createElement('b'); n.textContent = name; b.appendChild(n); }
@@ -720,7 +730,8 @@
 
   function addChat({ name, text, ts, host, me, sys }) {
     $('chatEmpty')?.remove();
-    if (role === 'viewer' && (document.fullscreenElement || document.webkitFullscreenElement)) fsBubble(sys ? '' : (me ? 'You' : name), text);
+    const fsNow = document.fullscreenElement || document.webkitFullscreenElement;
+    if (fsNow && (fsNow === $('player') || fsNow === $('previewWrap'))) fsBubble(sys ? '' : (me ? 'You' : name), text);
     if (!me && !sys && document.hidden) { unread++; document.title = `(${unread}) ${BASE_TITLE}`; }
     const d = document.createElement('div');
     if (sys) {
@@ -1278,11 +1289,15 @@
       const peer = new Peer(ID_PREFIX + code, { debug: 1 });
       this.peer = peer;
 
+      let firstOpen = true;
       peer.on('open', () => {
+        // 'open' fires again after every signaling reconnect: only announce the room once
+        setStatus(this.captured ? 'ok' : 'warn', this.captured ? 'Live · room open' : 'Paused · room open');
+        if (!firstOpen) return;
+        firstOpen = false;
         this.code = code;
         $('roomCode').textContent = code;
         $('shareLink').value = roomLink(code);
-        setStatus('ok', 'Live · room open');
         this.updateViewers();
         addChat({ sys: true, text: `Room ${code} created. Share the link to invite viewers.` });
         this.startHeartbeat();
@@ -1334,6 +1349,7 @@
       $('preview').srcObject = this.previewTrack ? new MediaStream([this.previewTrack]) : captured;
       if (v) v.enabled = !this.hidden;
       $('previewEmpty').classList.add('hidden');
+      $('previewFsBtn').classList.remove('hidden');
       this.startStats();
       $('liveControls').classList.remove('hidden');
       $('pausedControls').classList.add('hidden');
@@ -1530,6 +1546,8 @@
       this.broadcast({ type: 'stopped' });
       $('preview').srcObject = null;
       $('previewEmpty').classList.remove('hidden');
+      $('previewFsBtn').classList.add('hidden');
+      if (document.fullscreenElement === $('previewWrap')) document.exitFullscreen().catch(() => {});
       $('previewTag').textContent = 'Paused';
       $('trackInfo').textContent = 'Viewers are waiting. Share again to continue in the same room.';
       $('liveControls').classList.add('hidden');
@@ -1748,7 +1766,8 @@
       if (this.peer) { try { this.peer.destroy(); } catch {} }
       const peer = new Peer({ debug: 1 });
       this.peer = peer;
-      peer.on('open', () => { if (this.peer === peer) this.connect(); });
+      // 'open' also fires after a signaling reconnect; keep a working connection to the host
+      peer.on('open', () => { if (this.peer === peer && !(this.conn && this.conn.open)) this.connect(); });
       peer.on('call', (call) => this.onCall(call));
       peer.on('disconnected', () => {
         if (!this.active || this.peer !== peer || peer.destroyed) return;
@@ -2177,16 +2196,20 @@
     const tiles = $('tiles');
     const fsEl = document.fullscreenElement;
     const fs = fsEl === player;
+    const wrap = $('previewWrap');
+    const stage = fs ? player.querySelector('.stage') : fsEl === wrap ? wrap : null;
     for (const t of tiles.querySelectorAll('.tile-fs')) t.textContent = t.parentElement === fsEl ? '✕ Exit' : '⛶';
-    if (fsEl && fs === false) return; // a single person is full screen: leave the layout alone
-    if (fs && tiles.parentElement !== player.querySelector('.stage')) {
-      player.querySelector('.stage').appendChild(tiles);
+    $('previewFsBtn').textContent = fsEl === wrap ? '✕ Exit fullscreen' : '⛶ Fullscreen';
+    if (fsEl && !stage) return; // a single person is full screen: leave the layout alone
+    if (stage && tiles.parentElement !== stage) {
+      stage.appendChild(tiles);
       tiles.classList.add('fs-tiles');
-    } else if (!fs && tiles.classList.contains('fs-tiles')) {
+    } else if (!stage && tiles.classList.contains('fs-tiles')) {
       $('talk').insertBefore(tiles, $('talkMsg'));
       tiles.classList.remove('fs-tiles');
       $('fsChatForm').classList.add('hidden');
       $('fsFeed').innerHTML = '';
+      $('hostFsFeed').innerHTML = '';
     }
     for (const v of tiles.querySelectorAll('video')) v.play().catch(() => {});
     $('fsBtn').classList.toggle('active', fs);
@@ -2223,6 +2246,7 @@
     if (!role || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input, textarea, select') || $('keysDialog').open) return;
     const k = e.key;
     if (k >= '1' && k <= '6') { sendReaction(REACTIONS[+k - 1]); return; }
+    if (role === 'host' && k.toLowerCase() === 'f') { togglePreviewFullscreen(); return; }
     if (role !== 'viewer') return;
     const lower = k.toLowerCase();
     if (lower === 'f') toggleFullscreen();
@@ -2280,6 +2304,21 @@
   $('stopBtn').addEventListener('click', () => host.onStopped(false));
   $('switchBtn').addEventListener('click', () => host.switchSource());
   $('hideBtn').addEventListener('click', () => host.setHidden(!host.hidden));
+  function togglePreviewFullscreen() {
+    const wrap = $('previewWrap');
+    if (!host.captured) return;
+    if (document.fullscreenElement === wrap) { document.exitFullscreen().catch(() => {}); return; }
+    const req = wrap.requestFullscreen || wrap.webkitRequestFullscreen;
+    if (req) {
+      const r = req.call(wrap);
+      if (r && r.catch) r.catch(() => toast('Fullscreen is not available here'));
+      if (host.captured.getVideoTracks()[0]?.getSettings().displaySurface === 'monitor') {
+        toast('Tip: you are sharing your whole screen, so viewers will see this fullscreen view too');
+      }
+    }
+  }
+  $('previewFsBtn').addEventListener('click', (e) => { e.stopPropagation(); togglePreviewFullscreen(); });
+  $('preview').addEventListener('dblclick', togglePreviewFullscreen);
   $('deviceAudioBtn').addEventListener('click', () => (host.deviceTrack ? host.removeDevice() : host.useDevice()));
   $('deviceAudioSel').addEventListener('change', (e) => host.useDevice(e.target.value));
   $('quality').value = qualityKey;
